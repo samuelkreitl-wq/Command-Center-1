@@ -1,22 +1,22 @@
 openapi: 3.1.0
 info:
-  # Do not change the title, if the title changes, the import paths will be broken
   title: Api
   version: 0.1.0
-  description: API specification
+  description: Unified $3 Command Center API
 servers:
   - url: /api
     description: Base API path
 tags:
   - name: health
-    description: Health operations
+  - name: dashboard
+  - name: items
+  - name: assistant
 paths:
   /healthz:
     get:
       operationId: healthCheck
       tags: [health]
       summary: Health check
-      description: Returns server health status
       responses:
         "200":
           description: Healthy
@@ -24,13 +24,195 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/HealthStatus"
+  /dashboard/summary:
+    get:
+      operationId: getDashboardSummary
+      tags: [dashboard]
+      summary: Get the unified command center overview
+      responses:
+        "200":
+          description: Dashboard overview
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DashboardSummary"
+  /items:
+    get:
+      operationId: listItems
+      tags: [items]
+      summary: List workspace items
+      parameters:
+        - $ref: "#/components/parameters/ModuleQuery"
+      responses:
+        "200":
+          description: Workspace items
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/WorkspaceItem"
+    post:
+      operationId: createItem
+      tags: [items]
+      summary: Create a workspace item
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/WorkspaceItemInput"
+      responses:
+        "201":
+          description: Created item
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/WorkspaceItem"
+  /items/{id}:
+    patch:
+      operationId: updateItem
+      tags: [items]
+      summary: Update a workspace item
+      parameters:
+        - $ref: "#/components/parameters/ItemId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/WorkspaceItemUpdate"
+      responses:
+        "200":
+          description: Updated item
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/WorkspaceItem"
+    delete:
+      operationId: deleteItem
+      tags: [items]
+      summary: Delete a workspace item
+      parameters:
+        - $ref: "#/components/parameters/ItemId"
+      responses:
+        "204":
+          description: Deleted
+  /assistant/messages:
+    post:
+      operationId: createAssistantMessage
+      tags: [assistant]
+      summary: Capture a message for the AI Assistant and Operator log
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AssistantMessageInput"
+      responses:
+        "201":
+          description: Captured assistant exchange
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AssistantMessage"
 components:
+  parameters:
+    ItemId:
+      name: id
+      in: path
+      required: true
+      schema:
+        type: integer
+    ModuleQuery:
+      name: module
+      in: query
+      required: false
+      schema:
+        $ref: "#/components/schemas/Module"
   schemas:
     HealthStatus:
       type: object
       properties:
-        status:
-          type: string
-      required:
-        - status
-
+        status: { type: string }
+      required: [status]
+    Module:
+      type: string
+      enum:
+        - command-center
+        - ai-operator
+        - projects
+        - research
+        - money
+        - btc15
+        - sports
+        - decision-ledger
+        - files
+        - browser
+        - terminal
+        - ai-assistant
+    ItemStatus:
+      type: string
+      enum: [active, queued, done, paused]
+    WorkspaceItem:
+      type: object
+      properties:
+        id: { type: integer }
+        module: { $ref: "#/components/schemas/Module" }
+        title: { type: string }
+        detail: { type: ["string", "null"] }
+        status: { $ref: "#/components/schemas/ItemStatus" }
+        value: { type: ["number", "null"] }
+        createdAt: { type: string, format: date-time }
+        updatedAt: { type: string, format: date-time }
+      required: [id, module, title, detail, status, value, createdAt, updatedAt]
+    WorkspaceItemInput:
+      type: object
+      properties:
+        module: { $ref: "#/components/schemas/Module" }
+        title: { type: string, minLength: 1 }
+        detail: { type: string }
+        status: { $ref: "#/components/schemas/ItemStatus" }
+        value: { type: number }
+      required: [module, title]
+    WorkspaceItemUpdate:
+      type: object
+      properties:
+        title: { type: string, minLength: 1 }
+        detail: { type: string }
+        status: { $ref: "#/components/schemas/ItemStatus" }
+        value: { type: number }
+    DashboardSummary:
+      type: object
+      properties:
+        activeCount: { type: integer }
+        queuedCount: { type: integer }
+        completedCount: { type: integer }
+        moneyValue: { type: number }
+        recentItems:
+          type: array
+          items: { $ref: "#/components/schemas/WorkspaceItem" }
+        moduleCounts:
+          type: array
+          items:
+            $ref: "#/components/schemas/ModuleCount"
+      required: [activeCount, queuedCount, completedCount, moneyValue, recentItems, moduleCounts]
+    ModuleCount:
+      type: object
+      properties:
+        module: { $ref: "#/components/schemas/Module" }
+        count: { type: integer }
+      required: [module, count]
+    AssistantMessageInput:
+      type: object
+      properties:
+        content: { type: string, minLength: 1 }
+      required: [content]
+    AssistantMessage:
+      type: object
+      properties:
+        id: { type: integer }
+        content: { type: string }
+        response: { type: string }
+        createdAt: { type: string, format: date-time }
+      required: [id, content, response, createdAt]
