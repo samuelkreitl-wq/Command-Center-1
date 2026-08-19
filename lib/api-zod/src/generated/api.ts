@@ -20,12 +20,12 @@ export const HealthCheckResponse = zod.object({
  * @summary Get the unified command center overview
  */
 export const GetDashboardSummaryResponse = zod.object({
-  "activeCount": zod.int(),
-  "queuedCount": zod.int(),
-  "completedCount": zod.int(),
+  "activeCount": zod.number(),
+  "queuedCount": zod.number(),
+  "completedCount": zod.number(),
   "moneyValue": zod.number(),
   "recentItems": zod.array(zod.object({
-  "id": zod.int(),
+  "id": zod.number(),
   "module": zod.enum(['command-center', 'ai-operator', 'projects', 'research', 'money', 'btc15', 'sports', 'decision-ledger', 'files', 'browser', 'terminal', 'ai-assistant']),
   "title": zod.string(),
   "detail": zod.string().nullable(),
@@ -36,7 +36,7 @@ export const GetDashboardSummaryResponse = zod.object({
 })),
   "moduleCounts": zod.array(zod.object({
   "module": zod.enum(['command-center', 'ai-operator', 'projects', 'research', 'money', 'btc15', 'sports', 'decision-ledger', 'files', 'browser', 'terminal', 'ai-assistant']),
-  "count": zod.int()
+  "count": zod.number()
 }))
 })
 
@@ -49,7 +49,7 @@ export const ListItemsQueryParams = zod.object({
 })
 
 export const ListItemsResponseItem = zod.object({
-  "id": zod.int(),
+  "id": zod.number(),
   "module": zod.enum(['command-center', 'ai-operator', 'projects', 'research', 'money', 'btc15', 'sports', 'decision-ledger', 'files', 'browser', 'terminal', 'ai-assistant']),
   "title": zod.string(),
   "detail": zod.string().nullable(),
@@ -76,7 +76,7 @@ export const CreateItemBody = zod.object({
 })
 
 export const CreateItemResponse = zod.object({
-  "id": zod.int(),
+  "id": zod.number(),
   "module": zod.enum(['command-center', 'ai-operator', 'projects', 'research', 'money', 'btc15', 'sports', 'decision-ledger', 'files', 'browser', 'terminal', 'ai-assistant']),
   "title": zod.string(),
   "detail": zod.string().nullable(),
@@ -91,7 +91,7 @@ export const CreateItemResponse = zod.object({
  * @summary Update a workspace item
  */
 export const UpdateItemParams = zod.object({
-  "id": zod.coerce.number().int()
+  "id": zod.coerce.number()
 })
 
 
@@ -105,7 +105,7 @@ export const UpdateItemBody = zod.object({
 })
 
 export const UpdateItemResponse = zod.object({
-  "id": zod.int(),
+  "id": zod.number(),
   "module": zod.enum(['command-center', 'ai-operator', 'projects', 'research', 'money', 'btc15', 'sports', 'decision-ledger', 'files', 'browser', 'terminal', 'ai-assistant']),
   "title": zod.string(),
   "detail": zod.string().nullable(),
@@ -120,7 +120,7 @@ export const UpdateItemResponse = zod.object({
  * @summary Delete a workspace item
  */
 export const DeleteItemParams = zod.object({
-  "id": zod.coerce.number().int()
+  "id": zod.coerce.number()
 })
 
 export const DeleteItemResponse = zod.void()
@@ -137,7 +137,7 @@ export const CreateAssistantMessageBody = zod.object({
 })
 
 export const CreateAssistantMessageResponse = zod.object({
-  "id": zod.int(),
+  "id": zod.number(),
   "content": zod.string(),
   "response": zod.string(),
   "createdAt": zod.coerce.date()

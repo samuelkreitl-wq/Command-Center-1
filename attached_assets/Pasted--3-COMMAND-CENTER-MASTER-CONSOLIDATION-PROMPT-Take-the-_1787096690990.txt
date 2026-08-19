@@ -1,0 +1,563 @@
+$3 COMMAND CENTER — MASTER CONSOLIDATION PROMPT
+
+Take the entire existing Replit workspace and turn it into ONE real, deployable application called $3 Command Center.
+
+Do not start over. Do not create another separate app. Do not leave the existing projects as separate websites.
+
+1. AUDIT FIRST — DO NOT MODIFY YET
+
+Before making major changes, inspect the entire workspace.
+
+Inventory:
+
+* Every project/app
+* Every frontend
+* Every backend/API
+* Every database and schema
+* Every route
+* Every component
+* Every reusable service
+* Every integration
+* Every environment variable/secret reference
+* Every AI feature
+* Every working feature
+* Every broken feature
+* Duplicate implementations
+* Abandoned/obsolete code
+* Existing authentication
+* Existing data models
+* Existing deployment configuration
+
+Determine which implementation of each feature is the strongest and reusable.
+
+Create a migration plan internally before modifying production code.
+
+Do not invent functionality that does not already exist simply to make the interface look complete.
+
+⸻
+
+2. ONE CANONICAL APPLICATION
+
+The final result must be:
+
+ONE PROJECT
+
+ONE WEBSITE
+
+ONE URL
+
+ONE LOGIN
+
+ONE AUTHENTICATION SYSTEM
+
+ONE DATABASE
+
+ONE BACKEND/API
+
+ONE NAVIGATION SYSTEM
+
+ONE UNIFIED USER EXPERIENCE
+
+Everything else becomes internal modules/services of $3 Command Center.
+
+Do not maintain multiple independent apps behind the navigation.
+
+⸻
+
+3. CANONICAL APPLICATION STRUCTURE
+
+Build the application around this structure:
+
+Command Center
+
+The primary dashboard/home page.
+
+It should provide a real overview of:
+
+* Projects
+* Money
+* BTC15
+* Sports
+* Research
+* Decisions
+* Files
+* AI activity
+* System status
+* Recent activity
+* Important alerts
+* Tasks/actions
+
+Do not populate this with fake statistics.
+
+Only display data that actually exists.
+
+⸻
+
+4. MODULES
+
+Integrate the existing functionality into these modules:
+
+AI Operator
+
+Central AI execution/orchestration layer.
+
+Projects
+
+Unified project/workspace management.
+
+Research
+
+Research tools, sources, analysis, saved research and relevant existing functionality.
+
+Money
+
+Financial tools, analytics, forecasts and existing money-related functionality.
+
+BTC15
+
+Existing BTC15 functionality, market data, indicators, probability/forecasting, decisions and related tooling.
+
+Sports
+
+Existing sports research, analysis, odds/data and decision functionality.
+
+Decision Ledger
+
+One persistent record of decisions, inputs, probabilities, outcomes, reasoning and results.
+
+Files
+
+Existing file-management functionality.
+
+Browser
+
+Existing browser/research automation functionality.
+
+Terminal
+
+Existing terminal/system tooling where technically and safely supported.
+
+AI Assistant
+
+General-purpose assistant connected to the application’s actual data and modules.
+
+⸻
+
+5. DO NOT REBUILD FUNCTIONALITY THAT ALREADY WORKS
+
+This is critical.
+
+For every existing feature:
+
+KEEP → MIGRATE → CONNECT
+
+Do not:
+
+DELETE → RECREATE → PLACEHOLDER
+
+Reuse existing:
+
+* Components
+* API clients
+* Database logic
+* Services
+* Calculations
+* Models
+* Authentication
+* Integrations
+* Utilities
+* Working UI
+* Business logic
+
+If two projects perform the same job, select the better implementation and merge the useful pieces.
+
+Remove duplication only after confirming the replacement works.
+
+⸻
+
+6. ONE DATA ARCHITECTURE
+
+Consolidate persistent application data into one canonical database.
+
+Create a clean schema with appropriate relationships for:
+
+* Users
+* Projects
+* Research
+* Decisions
+* Market data
+* Sports data
+* Money data
+* AI conversations
+* AI operations
+* Files
+* System events
+* Settings
+* Integrations
+
+Do not blindly merge incompatible schemas.
+
+Create migrations where necessary.
+
+Preserve existing useful data whenever possible.
+
+Every user-owned record must have appropriate ownership/access controls.
+
+Do not create separate databases for each module unless technically unavoidable and explicitly justified.
+
+⸻
+
+7. ONE AUTHENTICATION SYSTEM
+
+Use the strongest existing authentication implementation.
+
+All modules must use it.
+
+A user should:
+
+1. Open one URL.
+2. Log in once.
+3. Enter Command Center.
+4. Access every authorized module without another login.
+
+Remove duplicate authentication flows.
+
+Do not build a fake login screen.
+
+⸻
+
+8. SHARED APPLICATION SHELL
+
+Create one consistent shell containing:
+
+* Global navigation
+* Command Center
+* Module navigation
+* User/account controls
+* Notifications
+* Search
+* Global AI access
+* System status
+
+Desktop and mobile must both work.
+
+Do not build separate mobile and desktop applications.
+
+Use responsive layouts.
+
+⸻
+
+9. CONNECT THE MODULES
+
+The modules must actually communicate.
+
+Examples:
+
+AI Operator → Everything
+
+The AI Operator should be able to work with the application’s available data and tools rather than being an isolated chatbot.
+
+Research → Decision Ledger
+
+Useful research can become decision inputs.
+
+BTC15 → Money
+
+BTC15 decisions and market information should feed the appropriate money/decision views.
+
+Sports → Decision Ledger
+
+Sports analysis/decisions should be recorded when applicable.
+
+Projects → Files
+
+Projects should be able to reference their associated files/data.
+
+AI Assistant → Projects/Research/Money/BTC15/Sports
+
+The assistant should operate against the actual application context where permissions allow it.
+
+Command Center → Everything
+
+The dashboard should summarize real state from the underlying modules.
+
+⸻
+
+10. DECISION LEDGER
+
+Make this a shared system rather than a separate isolated feature.
+
+Store, where applicable:
+
+* Timestamp
+* Module
+* Decision
+* Inputs
+* Probability
+* Confidence
+* Expected value
+* Risk
+* Position/action
+* Reasoning
+* Outcome
+* Result
+* Calibration information
+
+Use the existing implementation where available.
+
+Do not fabricate historical decisions.
+
+⸻
+
+11. API AND BACKEND
+
+Establish one canonical backend/API.
+
+Audit all existing endpoints.
+
+For every endpoint determine:
+
+* Keep
+* Merge
+* Replace
+* Remove
+
+Fix:
+
+* Broken routes
+* Authentication problems
+* Schema mismatches
+* Dependency conflicts
+* Duplicate APIs
+* Database conflicts
+* Invalid environment variables
+* Type errors
+* Runtime errors
+
+Do not leave old APIs running merely because they still compile.
+
+⸻
+
+12. AI ARCHITECTURE
+
+Do not create multiple disconnected AI assistants.
+
+Create one AI infrastructure layer that can expose different capabilities through:
+
+* AI Operator
+* AI Assistant
+* Research
+* Browser
+* Other authorized modules
+
+Keep execution logic deterministic where the existing application requires deterministic behavior.
+
+Do not allow an LLM to silently replace existing quantitative/business logic.
+
+AI should orchestrate tools and explain results, not fabricate system data.
+
+⸻
+
+13. UI REQUIREMENTS
+
+The final UI should feel like one product.
+
+Use:
+
+* One design system
+* One typography system
+* Consistent spacing
+* Consistent cards/tables/forms
+* Consistent navigation
+* Consistent loading/error states
+* Responsive layouts
+* Proper empty states
+* Real data
+
+Avoid:
+
+* Placeholder dashboards
+* Fake charts
+* Fake numbers
+* “Coming soon” screens for existing functionality
+* Duplicate navigation
+* Different visual systems for every imported project
+
+⸻
+
+14. MIGRATION SAFETY
+
+Do not destructively delete existing projects at the beginning.
+
+Use this sequence:
+
+AUDIT → BACKUP/PRESERVE → MIGRATE → CONNECT → TEST → DEPRECATE → REMOVE
+
+Before removing old code:
+
+* Confirm its functionality exists in the unified application.
+* Confirm the new implementation works.
+* Confirm important data has migrated.
+* Confirm routes no longer depend on the old implementation.
+
+Keep a migration log.
+
+⸻
+
+15. TEST EVERYTHING
+
+After consolidation, test the actual application.
+
+At minimum verify:
+
+Authentication
+
+* Login
+* Logout
+* Session persistence
+* Protected routes
+
+Database
+
+* Read
+* Create
+* Update
+* Delete where applicable
+* User isolation
+* Migrations
+
+Navigation
+
+* Every module opens correctly.
+* No dead routes.
+* No duplicate applications.
+
+Command Center
+
+* Real data loads.
+* Overview reflects actual module state.
+
+AI
+
+* Assistant works.
+* Operator works.
+* Tool connections work.
+* Errors are handled.
+
+BTC15
+
+* Existing functionality works against its actual data source.
+
+Sports
+
+* Existing functionality works against its actual data source.
+
+Research
+
+* Existing research functionality works.
+
+Money
+
+* Existing financial functionality works.
+
+Decision Ledger
+
+* Decisions can actually be recorded and retrieved.
+
+Files / Browser / Terminal
+
+* Existing supported functionality works.
+* Permissions/security are respected.
+
+Responsive
+
+Test desktop and mobile layouts.
+
+Production
+
+Run:
+
+* Typecheck
+* Lint where configured
+* Tests
+* Production build
+* API build
+* Database migration validation
+* Runtime smoke tests
+
+Fix errors rather than documenting them as “known issues” when they are reasonably fixable.
+
+⸻
+
+16. FINAL CLEANUP
+
+Once the unified application has been tested:
+
+Remove or archive:
+
+* Duplicate applications
+* Duplicate APIs
+* Duplicate components
+* Dead routes
+* Unused dependencies
+* Obsolete database tables
+* Abandoned implementations
+* Temporary migration code
+
+Do not remove anything that is still required by the final application.
+
+⸻
+
+17. FINAL ACCEPTANCE CRITERIA
+
+The project is only complete when this is true:
+
+I can open ONE URL, log in ONCE, and use the entire $3 Command Center from that single website.
+
+There must not be:
+
+* Separate project websites
+* Separate login systems
+* Duplicate dashboards
+* Disconnected databases
+* Fake module screens
+* Placeholder functionality
+* Broken routes
+* Unconnected imported code
+
+The final product should be a single coherent application composed of properly separated internal modules.
+
+MOST IMPORTANT RULE
+
+Do not optimize for making the project look finished. Optimize for making the underlying system actually work.
+
+Inspect first.
+
+Reuse existing working code.
+
+Consolidate intelligently.
+
+Preserve useful data.
+
+Fix conflicts.
+
+Connect the modules.
+
+Test the real functionality.
+
+Only then remove the obsolete projects.
+
+When finished, report:
+
+1. What was discovered.
+2. What was migrated.
+3. What was merged.
+4. What was removed and why.
+5. Final architecture.
+6. Database structure.
+7. Integrations connected.
+8. Tests performed.
+9. Remaining genuine limitations.
+10. The single production URL.
+
+Do not stop after creating the shell or UI. Continue through migration, integration, testing, and deployment.

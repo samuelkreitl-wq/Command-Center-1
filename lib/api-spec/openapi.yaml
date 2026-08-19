@@ -123,7 +123,7 @@ components:
       in: path
       required: true
       schema:
-        type: integer
+        type: number
     ModuleQuery:
       name: module
       in: query
@@ -157,7 +157,7 @@ components:
     WorkspaceItem:
       type: object
       properties:
-        id: { type: integer }
+        id: { type: number }
         module: { $ref: "#/components/schemas/Module" }
         title: { type: string }
         detail: { type: ["string", "null"] }
@@ -185,9 +185,9 @@ components:
     DashboardSummary:
       type: object
       properties:
-        activeCount: { type: integer }
-        queuedCount: { type: integer }
-        completedCount: { type: integer }
+        activeCount: { type: number }
+        queuedCount: { type: number }
+        completedCount: { type: number }
         moneyValue: { type: number }
         recentItems:
           type: array
@@ -201,7 +201,7 @@ components:
       type: object
       properties:
         module: { $ref: "#/components/schemas/Module" }
-        count: { type: integer }
+        count: { type: number }
       required: [module, count]
     AssistantMessageInput:
       type: object
@@ -211,7 +211,7 @@ components:
     AssistantMessage:
       type: object
       properties:
-        id: { type: integer }
+        id: { type: number }
         content: { type: string }
         response: { type: string }
         createdAt: { type: string, format: date-time }

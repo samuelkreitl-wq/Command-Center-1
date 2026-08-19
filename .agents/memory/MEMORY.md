@@ -1,0 +1,1 @@
+- [API contract compatibility](api-contract-compatibility.md) — avoid generated Zod 4 integer helpers while the workspace runtime remains Zod 3.
