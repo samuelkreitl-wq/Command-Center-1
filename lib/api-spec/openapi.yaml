@@ -3,13 +3,25 @@ info:
   # Do not change the title, if the title changes, the import paths will be broken
   title: Api
   version: 0.1.0
-  description: API specification
+  description: Command Center operating environment API
 servers:
   - url: /api
     description: Base API path
 tags:
   - name: health
     description: Health operations
+  - name: command-center
+    description: Executive overview and native modules
+  - name: projects
+    description: Unified project registry
+  - name: capabilities
+    description: Capabilities promoted from connected systems
+  - name: resources
+    description: Files, APIs, repositories, and other connected resources
+  - name: activity
+    description: Decision and activity ledger
+  - name: integrations
+    description: Pluggable external providers
 paths:
   /healthz:
     get:
@@ -24,7 +36,176 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/HealthStatus"
+  /command-center/overview:
+    get:
+      operationId: getOverview
+      tags: [command-center]
+      summary: Get the Command Center overview
+      responses:
+        "200":
+          description: Executive overview
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Overview"
+  /command-center/modules:
+    get:
+      operationId: listModules
+      tags: [command-center]
+      summary: List native Command Center modules
+      responses:
+        "200":
+          description: Native modules
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/Module"
+  /projects:
+    get:
+      operationId: listProjects
+      tags: [projects]
+      summary: List consolidated projects
+      responses:
+        "200":
+          description: Consolidated projects
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/Project"
+    post:
+      operationId: createProject
+      tags: [projects]
+      summary: Add a project to the Command Center registry
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ProjectInput"
+      responses:
+        "201":
+          description: Project created
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Project"
+  /projects/{projectId}:
+    get:
+      operationId: getProject
+      tags: [projects]
+      summary: Get a consolidated project
+      parameters:
+        - $ref: "#/components/parameters/ProjectId"
+      responses:
+        "200":
+          description: Project
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Project"
+        "404":
+          description: Project not found
+  /capabilities:
+    get:
+      operationId: listCapabilities
+      tags: [capabilities]
+      summary: List promoted capabilities
+      responses:
+        "200":
+          description: Capabilities
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/Capability"
+  /resources:
+    get:
+      operationId: listResources
+      tags: [resources]
+      summary: List connected resources
+      parameters:
+        - name: kind
+          in: query
+          schema:
+            type: string
+          required: false
+      responses:
+        "200":
+          description: Connected resources
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/Resource"
+  /activity:
+    get:
+      operationId: listActivity
+      tags: [activity]
+      summary: List recent decisions and activity
+      parameters:
+        - name: limit
+          in: query
+          schema:
+            type: number
+            minimum: 1
+            maximum: 50
+            default: 10
+          required: false
+      responses:
+        "200":
+          description: Activity ledger entries
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/ActivityEntry"
+  /integrations:
+    get:
+      operationId: listIntegrations
+      tags: [integrations]
+      summary: List pluggable integrations and provider states
+      responses:
+        "200":
+          description: Integrations
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/Integration"
+  /integrations/{integrationId}/connect:
+    post:
+      operationId: connectIntegration
+      tags: [integrations]
+      summary: Connect a configured integration
+      parameters:
+        - name: integrationId
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Updated integration
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Integration"
 components:
+  parameters:
+    ProjectId:
+      name: projectId
+      in: path
+      required: true
+      schema:
+        type: string
   schemas:
     HealthStatus:
       type: object
@@ -33,4 +214,94 @@ components:
           type: string
       required:
         - status
+    Module:
+      type: object
+      required: [id, name, description, status, accent]
+      properties:
+        id: { type: string }
+        name: { type: string }
+        description: { type: string }
+        status: { type: string, enum: [ready, preview, planned] }
+        accent: { type: string }
+    Project:
+      type: object
+      required: [id, name, kind, status, summary, source, capabilities, updatedAt]
+      properties:
+        id: { type: string }
+        name: { type: string }
+        kind: { type: string }
+        status: { type: string, enum: [active, mapped, planned] }
+        summary: { type: string }
+        source: { type: string }
+        capabilities:
+          type: array
+          items: { type: string }
+        updatedAt: { type: string, format: date-time }
+    ProjectInput:
+      type: object
+      required: [name, kind, summary, source]
+      properties:
+        name: { type: string, minLength: 1 }
+        kind: { type: string, minLength: 1 }
+        summary: { type: string, minLength: 1 }
+        source: { type: string, minLength: 1 }
+    Capability:
+      type: object
+      required: [id, name, layer, description, projectCount, status]
+      properties:
+        id: { type: string }
+        name: { type: string }
+        layer: { type: string, enum: [Fonzie, Alfonzo, Sofia, Platform] }
+        description: { type: string }
+        projectCount: { type: number }
+        status: { type: string, enum: [promoted, mapped, emerging] }
+    Resource:
+      type: object
+      required: [id, name, kind, provider, status, detail]
+      properties:
+        id: { type: string }
+        name: { type: string }
+        kind: { type: string }
+        provider: { type: string }
+        status: { type: string, enum: [connected, discovered, needs-auth, planned] }
+        detail: { type: string }
+    ActivityEntry:
+      type: object
+      required: [id, actor, action, detail, timestamp, tone]
+      properties:
+        id: { type: string }
+        actor: { type: string }
+        action: { type: string }
+        detail: { type: string }
+        timestamp: { type: string, format: date-time }
+        tone: { type: string, enum: [system, success, attention, insight] }
+    Integration:
+      type: object
+      required: [id, name, category, status, detail, providerAgnostic]
+      properties:
+        id: { type: string }
+        name: { type: string }
+        category: { type: string }
+        status: { type: string, enum: [connected, available, planned, needs-auth] }
+        detail: { type: string }
+        providerAgnostic: { type: boolean }
+    Overview:
+      type: object
+      required: [projectCount, capabilityCount, resourceCount, connectedCount, activeSignal, layers]
+      properties:
+        projectCount: { type: number }
+        capabilityCount: { type: number }
+        resourceCount: { type: number }
+        connectedCount: { type: number }
+        activeSignal: { type: string }
+        layers:
+          type: array
+          items:
+            type: object
+            required: [name, role, health, count]
+            properties:
+              name: { type: string }
+              role: { type: string }
+              health: { type: number }
+              count: { type: number }
 
