@@ -1,0 +1,1 @@
+- [Offline Command Center](offline-command-center.md) — core workflows are local-first; AI and network services remain optional adapters.
