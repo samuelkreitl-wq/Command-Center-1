@@ -42,6 +42,7 @@ import {
 } from "lucide-react";
 
 type View =
+  | "systems"
   | "overview"
   | "projects"
   | "capabilities"
@@ -70,6 +71,65 @@ type ActivityEntry = {
   timestamp: string;
   tone: "insight" | "success" | "system" | "attention";
 };
+
+type PlatformFieldType = "text" | "long-text" | "number" | "boolean" | "date" | "select" | "relation";
+
+type PlatformField = {
+  id: string;
+  entityId: string;
+  name: string;
+  type: PlatformFieldType;
+  required: boolean;
+  defaultValue?: string;
+  position: number;
+  config?: { options?: string[] };
+};
+
+type PlatformRecord = {
+  id: string;
+  entityId: string;
+  createdAt: string;
+  updatedAt: string;
+  values: Record<string, unknown>;
+};
+
+type PlatformEntity = {
+  id: string;
+  systemId: string;
+  name: string;
+  description: string;
+  singularLabel: string;
+  pluralLabel: string;
+  createdAt: string;
+  updatedAt: string;
+  fields: PlatformField[];
+  records: PlatformRecord[];
+};
+
+type PlatformRelationship = {
+  id: string;
+  systemId: string;
+  fromEntityId: string;
+  toEntityId: string;
+  name: string;
+  cardinality: "one-to-one" | "one-to-many" | "many-to-many";
+  createdAt: string;
+};
+
+type PlatformSystem = {
+  id: string;
+  name: string;
+  description: string;
+  createdAt: string;
+  updatedAt: string;
+  version: number;
+  entities: PlatformEntity[];
+  relationships: PlatformRelationship[];
+};
+
+type PlatformState = { systems: PlatformSystem[] };
+
+const emptyPlatformState: PlatformState = { systems: [] };
 
 const seedProjects: Project[] = [
   {
@@ -306,6 +366,7 @@ const layerInfo = [
 ];
 
 const navItems: Array<{ id: View; label: string; icon: typeof LayoutDashboard }> = [
+  { id: "systems", label: "System builder", icon: Boxes },
   { id: "overview", label: "Overview", icon: LayoutDashboard },
   { id: "projects", label: "Projects", icon: FolderKanban },
   { id: "capabilities", label: "Capabilities", icon: Zap },
@@ -343,9 +404,11 @@ function downloadJson(filename: string, data: unknown) {
 }
 
 function App() {
-  const [view, setView] = useState<View>("overview");
+  const [view, setView] = useState<View>("systems");
   const [projects, setProjects] = useState<Project[]>(() => loadLocal("cc-projects", seedProjects));
   const [activity, setActivity] = useState<ActivityEntry[]>(() => loadLocal("cc-activity", seedActivity));
+  const [platformState, setPlatformState] = useState<PlatformState>(() => loadLocal("cc-platform-state", emptyPlatformState));
+  const [activeSystemId, setActiveSystemId] = useState<string>(() => loadLocal("cc-active-system", ""));
   const [search, setSearch] = useState("");
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [showAddProject, setShowAddProject] = useState(false);
@@ -359,6 +422,41 @@ function App() {
   useEffect(() => {
     window.localStorage.setItem("cc-activity", JSON.stringify(activity));
   }, [activity]);
+
+  useEffect(() => {
+    window.localStorage.setItem("cc-platform-state", JSON.stringify(platformState));
+  }, [platformState]);
+
+  useEffect(() => {
+    window.localStorage.setItem("cc-active-system", JSON.stringify(activeSystemId));
+  }, [activeSystemId]);
+
+  useEffect(() => {
+    let cancelled = false;
+    const hydratePlatform = async () => {
+      try {
+        const response = await fetch("/api/platform/systems");
+        if (!response.ok) return;
+        const summaries = await response.json() as Array<{ id: string }>;
+        const bundles = await Promise.all(summaries.map(async (summary) => {
+          const bundleResponse = await fetch(`/api/platform/systems/${summary.id}`);
+          return bundleResponse.ok ? await bundleResponse.json() as PlatformSystem : null;
+        }));
+        const remoteSystems = bundles.filter((system): system is PlatformSystem => Boolean(system));
+        if (!cancelled && remoteSystems.length > 0) {
+          setPlatformState((current) => {
+            const remoteIds = new Set(remoteSystems.map((system) => system.id));
+            return { systems: [...remoteSystems, ...current.systems.filter((system) => !remoteIds.has(system.id))] };
+          });
+          if (!activeSystemId) setActiveSystemId(remoteSystems[0].id);
+        }
+      } catch {
+        // Browser-local state remains the offline source of truth.
+      }
+    };
+    void hydratePlatform();
+    return () => { cancelled = true; };
+  }, []);
 
   useEffect(() => {
     const handler = (event: KeyboardEvent) => {
@@ -438,8 +536,42 @@ function App() {
     window.setTimeout(() => setNotice(""), 2800);
   };
 
+  const createSystem = async (name: string, description: string) => {
+    const timestamp = new Date().toISOString();
+    let created: PlatformSystem = {
+      id: `system_${Date.now()}`,
+      name: name.trim(),
+      description: description.trim(),
+      createdAt: timestamp,
+      updatedAt: timestamp,
+      version: 1,
+      entities: [],
+      relationships: [],
+    };
+    try {
+      const response = await fetch("/api/platform/systems", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ name: created.name, description: created.description }),
+      });
+      if (response.ok) created = { ...(await response.json()), entities: [], relationships: [] };
+    } catch {
+      // The browser-local store is the offline fallback.
+    }
+    setPlatformState((current) => ({ systems: [created, ...current.systems] }));
+    setActiveSystemId(created.id);
+    setNotice(`${created.name} created locally`);
+    window.setTimeout(() => setNotice(""), 2800);
+  };
+
+  const updatePlatformState = (updater: (current: PlatformState) => PlatformState) => {
+    setPlatformState(updater);
+  };
+
   const renderView = () => {
     switch (view) {
+      case "systems":
+        return <SystemBuilderView state={platformState} activeSystemId={activeSystemId} onSelectSystem={setActiveSystemId} onCreateSystem={createSystem} onChange={updatePlatformState} onNotice={setNotice} />;
       case "projects":
         return <ProjectsView projects={filteredProjects} search={search} onSearch={setSearch} onAdd={() => setShowAddProject(true)} />;
       case "capabilities":
@@ -528,6 +660,312 @@ function App() {
   );
 }
 
+function SystemBuilderView({
+  state,
+  activeSystemId,
+  onSelectSystem,
+  onCreateSystem,
+  onChange,
+  onNotice,
+}: {
+  state: PlatformState;
+  activeSystemId: string;
+  onSelectSystem: (id: string) => void;
+  onCreateSystem: (name: string, description: string) => Promise<void>;
+  onChange: (updater: (current: PlatformState) => PlatformState) => void;
+  onNotice: (message: string) => void;
+}) {
+  const [entityId, setEntityId] = useState("");
+  const [showSystemDialog, setShowSystemDialog] = useState(false);
+  const [showEntityDialog, setShowEntityDialog] = useState(false);
+  const [showFieldDialog, setShowFieldDialog] = useState(false);
+  const [showRecordDialog, setShowRecordDialog] = useState(false);
+  const [showRelationshipDialog, setShowRelationshipDialog] = useState(false);
+  const [editingRecord, setEditingRecord] = useState<PlatformRecord | null>(null);
+  const [recordQuery, setRecordQuery] = useState("");
+
+  const activeSystem = state.systems.find((system) => system.id === activeSystemId) ?? state.systems[0];
+  const activeEntity = activeSystem?.entities.find((entity) => entity.id === entityId) ?? activeSystem?.entities[0];
+
+  useEffect(() => {
+    if (activeSystem && !activeSystem.entities.some((entity) => entity.id === entityId)) {
+      setEntityId(activeSystem.entities[0]?.id ?? "");
+    }
+  }, [activeSystem, entityId]);
+
+  const changeSystem = (systemId: string, updater: (system: PlatformSystem) => PlatformSystem) => {
+    onChange((current) => ({ systems: current.systems.map((system) => system.id === systemId ? updater(system) : system) }));
+  };
+
+  const createEntity = async (name: string, description: string) => {
+    if (!activeSystem) return;
+    const timestamp = new Date().toISOString();
+    const entity: PlatformEntity = {
+      id: `entity_${Date.now()}`,
+      systemId: activeSystem.id,
+      name: name.trim(),
+      description: description.trim(),
+      singularLabel: name.trim(),
+      pluralLabel: `${name.trim()}s`,
+      createdAt: timestamp,
+      updatedAt: timestamp,
+      fields: [],
+      records: [],
+    };
+    try {
+      const response = await fetch(`/api/platform/systems/${activeSystem.id}/entities`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ name: entity.name, description: entity.description }),
+      });
+      if (response.ok) entity.id = (await response.json()).id;
+    } catch {
+      // Continue with the browser-local platform store.
+    }
+    changeSystem(activeSystem.id, (system) => ({ ...system, entities: [...system.entities, entity], updatedAt: timestamp }));
+    setEntityId(entity.id);
+    setShowEntityDialog(false);
+    onNotice(`${entity.name} entity created`);
+    window.setTimeout(() => onNotice(""), 2400);
+  };
+
+  const createField = async (name: string, type: PlatformFieldType, required: boolean, options: string) => {
+    if (!activeEntity || !activeSystem) return;
+    const field: PlatformField = {
+      id: `field_${Date.now()}`,
+      entityId: activeEntity.id,
+      name: name.trim(),
+      type,
+      required,
+      position: activeEntity.fields.length,
+      config: type === "select" ? { options: options.split(",").map((option) => option.trim()).filter(Boolean) } : {},
+    };
+    try {
+      const response = await fetch(`/api/platform/entities/${activeEntity.id}/fields`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ name: field.name, type: field.type, required: field.required, config: field.config }),
+      });
+      if (response.ok) field.id = (await response.json()).id;
+    } catch {
+      // Continue with the browser-local platform store.
+    }
+    changeSystem(activeSystem.id, (system) => ({
+      ...system,
+      updatedAt: new Date().toISOString(),
+      entities: system.entities.map((entity) => entity.id === activeEntity.id ? { ...entity, fields: [...entity.fields, field] } : entity),
+    }));
+    setShowFieldDialog(false);
+    onNotice(`${field.name} field added`);
+    window.setTimeout(() => onNotice(""), 2400);
+  };
+
+  const saveRecord = async (values: Record<string, unknown>) => {
+    if (!activeEntity || !activeSystem) return;
+    const timestamp = new Date().toISOString();
+    const record: PlatformRecord = editingRecord
+      ? { ...editingRecord, values, updatedAt: timestamp }
+      : { id: `record_${Date.now()}`, entityId: activeEntity.id, createdAt: timestamp, updatedAt: timestamp, values };
+    try {
+      const response = await fetch(editingRecord ? `/api/platform/records/${editingRecord.id}` : `/api/platform/entities/${activeEntity.id}/records`, {
+        method: editingRecord ? "PATCH" : "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ values }),
+      });
+      if (response.ok) {
+        const serverRecord = await response.json() as PlatformRecord;
+        record.id = serverRecord.id;
+      }
+    } catch {
+      // Continue with the browser-local platform store.
+    }
+    changeSystem(activeSystem.id, (system) => ({
+      ...system,
+      updatedAt: timestamp,
+      entities: system.entities.map((entity) => entity.id === activeEntity.id ? {
+        ...entity,
+        records: editingRecord ? entity.records.map((item) => item.id === record.id ? record : item) : [record, ...entity.records],
+      } : entity),
+    }));
+    setEditingRecord(null);
+    setShowRecordDialog(false);
+    onNotice(editingRecord ? "Record updated" : "Record created");
+    window.setTimeout(() => onNotice(""), 2400);
+  };
+
+  const deleteRecord = (recordId: string) => {
+    if (!activeSystem || !activeEntity) return;
+    void fetch(`/api/platform/records/${recordId}`, { method: "DELETE" }).catch(() => undefined);
+    changeSystem(activeSystem.id, (system) => ({
+      ...system,
+      entities: system.entities.map((entity) => entity.id === activeEntity.id ? { ...entity, records: entity.records.filter((record) => record.id !== recordId) } : entity),
+    }));
+    onNotice("Record deleted");
+    window.setTimeout(() => onNotice(""), 2400);
+  };
+
+  const addRelationship = async (toEntityId: string, name: string) => {
+    if (!activeSystem || !activeEntity) return;
+    const relationship: PlatformRelationship = {
+      id: `relationship_${Date.now()}`,
+      systemId: activeSystem.id,
+      fromEntityId: activeEntity.id,
+      toEntityId,
+      name: name.trim() || `Related ${activeSystem.entities.find((entity) => entity.id === toEntityId)?.name ?? "records"}`,
+      cardinality: "one-to-many",
+      createdAt: new Date().toISOString(),
+    };
+    void fetch(`/api/platform/systems/${activeSystem.id}/relationships`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(relationship),
+    }).catch(() => undefined);
+    changeSystem(activeSystem.id, (system) => ({ ...system, relationships: [...system.relationships, relationship] }));
+    setShowRelationshipDialog(false);
+    onNotice("One-to-many relationship created");
+    window.setTimeout(() => onNotice(""), 2400);
+  };
+
+  const exportSystem = () => {
+    if (!activeSystem) return;
+    downloadJson(`${activeSystem.name.toLowerCase().replace(/[^a-z0-9]+/g, "-") || "system"}.cc-system.json`, {
+      format: "command-center-system",
+      formatVersion: 1,
+      exportedAt: new Date().toISOString(),
+      system: {
+        id: activeSystem.id,
+        name: activeSystem.name,
+        description: activeSystem.description,
+        version: activeSystem.version,
+        createdAt: activeSystem.createdAt,
+        updatedAt: activeSystem.updatedAt,
+      },
+      schemas: {
+        entities: activeSystem.entities.map(({ fields: _fields, records: _records, ...entity }) => entity),
+        fields: activeSystem.entities.flatMap((entity) => entity.fields),
+        relationships: activeSystem.relationships,
+      },
+      data: activeSystem.entities.flatMap((entity) => entity.records.map((record) => ({ ...record, entityName: entity.name }))),
+      views: [],
+      dashboards: [],
+      README: `Portable Command Center system: ${activeSystem.name}`,
+    });
+    onNotice("System exported as a portable definition");
+    window.setTimeout(() => onNotice(""), 2800);
+  };
+
+  const importSystem = async (file: File) => {
+    try {
+      const parsed = JSON.parse(await file.text()) as { system?: Omit<PlatformSystem, "entities" | "relationships">; schemas?: { entities?: PlatformEntity[]; fields?: PlatformField[]; relationships?: PlatformRelationship[] }; data?: PlatformRecord[] };
+      if (!parsed.system?.name || !Array.isArray(parsed.schemas?.entities) || !Array.isArray(parsed.schemas?.fields) || !Array.isArray(parsed.data)) throw new Error("Invalid system definition");
+      const timestamp = new Date().toISOString();
+      const imported: PlatformSystem = {
+        id: `system_${Date.now()}`,
+        name: parsed.system.name,
+        description: parsed.system.description ?? "",
+        createdAt: timestamp,
+        updatedAt: timestamp,
+        version: parsed.system.version ?? 1,
+        relationships: parsed.schemas.relationships ?? [],
+        entities: parsed.schemas.entities.map((entity) => ({
+          ...entity,
+          systemId: `system_${Date.now()}`,
+          createdAt: entity.createdAt ?? timestamp,
+          updatedAt: entity.updatedAt ?? timestamp,
+          fields: parsed.schemas?.fields?.filter((field) => field.entityId === entity.id) ?? [],
+          records: (parsed.data ?? []).filter((record) => record.entityId === entity.id),
+        })),
+      };
+      if (!window.confirm(`Import "${imported.name}" as a new local system?`)) return;
+      onChange((current) => ({ systems: [imported, ...current.systems] }));
+      onSelectSystem(imported.id);
+      onNotice("System imported locally");
+      window.setTimeout(() => onNotice(""), 2800);
+    } catch {
+      onNotice("Invalid system definition; nothing was imported");
+      window.setTimeout(() => onNotice(""), 2800);
+    }
+  };
+
+  if (!activeSystem) {
+    return (
+      <>
+        <PageHeader eyebrow="Local platform / systems" title="Build your first system" description="Create a portable local system, then define its entities, fields, records, and relationships. Nothing here is tied to finance, projects, or a cloud service." action={<button className="button button-primary" onClick={() => setShowSystemDialog(true)}><Plus size={16} />Create system</button>} />
+        <div className="builder-empty panel"><div className="builder-empty-mark"><Boxes size={28} /></div><div><h2>No systems yet</h2><p>Start with a blank system such as Research OS, Music Workspace, or Knowledge Base. The structure belongs to you.</p></div><button className="button button-quiet" onClick={() => setShowSystemDialog(true)}>Create local system <ArrowUpRight size={14} /></button></div>
+        {showSystemDialog && <CreateSystemDialog onClose={() => setShowSystemDialog(false)} onCreate={onCreateSystem} />}
+      </>
+    );
+  }
+
+  const visibleRecords = (activeEntity?.records ?? []).filter((record) => !recordQuery.trim() || JSON.stringify(record.values).toLowerCase().includes(recordQuery.toLowerCase()));
+
+  return (
+    <>
+      <PageHeader eyebrow="Local platform / system builder" title={activeSystem.name} description={activeSystem.description || "A portable local system definition. Add entities, shape fields, and work with records without a network connection."} action={<div className="builder-header-actions"><label className="button button-quiet"><Upload size={15} />Import<input hidden type="file" accept=".json,.cc-system.json" onChange={(event) => { const file = event.target.files?.[0]; if (file) void importSystem(file); event.target.value = ""; }} /></label><button className="button button-quiet" onClick={exportSystem}><Archive size={15} />Export system</button><button className="button button-primary" onClick={() => setShowEntityDialog(true)}><Plus size={15} />Add entity</button></div>} />
+      <div className="builder-layout">
+        <aside className="system-rail panel">
+          <div className="builder-rail-heading"><span>Systems</span><button className="icon-button" onClick={() => setShowSystemDialog(true)} aria-label="Create system"><Plus size={15} /></button></div>
+          <div className="system-list">{state.systems.map((system) => <button key={system.id} className={`system-list-item ${system.id === activeSystem.id ? "active" : ""}`} onClick={() => onSelectSystem(system.id)}><div className="system-list-mark">{system.name.slice(0, 1).toUpperCase()}</div><div><strong>{system.name}</strong><span>{system.entities.length} entities · v{system.version}</span></div></button>)}</div>
+          <div className="builder-storage-note"><Database size={14} /><div><strong>Local storage</strong><span>SQLite adapter + offline fallback</span></div></div>
+        </aside>
+        <section className="builder-main">
+          <div className="builder-meta-row"><div><span className="builder-kicker">System definition</span><span className="builder-path">systems/{activeSystem.id}</span></div><span className="builder-version">v{activeSystem.version} · local</span></div>
+          <div className="entity-strip">{activeSystem.entities.map((entity) => <button key={entity.id} className={`entity-tab ${entity.id === activeEntity?.id ? "active" : ""}`} onClick={() => setEntityId(entity.id)}><span>{entity.name.slice(0, 1).toUpperCase()}</span>{entity.name}<em>{entity.records.length}</em></button>)}{activeSystem.entities.length === 0 && <div className="builder-inline-empty">Add an entity to begin shaping this system.</div>}<button className="entity-add" onClick={() => setShowEntityDialog(true)}><Plus size={14} />Entity</button></div>
+          {activeEntity ? <div className="entity-workspace">
+            <div className="entity-heading"><div><span className="builder-kicker">Entity / {activeEntity.pluralLabel}</span><h2>{activeEntity.name}</h2><p>{activeEntity.description || "Define the fields that make this entity useful."}</p></div><div className="entity-heading-actions"><button className="button button-quiet" onClick={() => setShowRelationshipDialog(true)} disabled={activeSystem.entities.length < 2}><Link2 size={14} />Relate</button><button className="button button-quiet" onClick={() => setShowFieldDialog(true)}><Plus size={14} />Add field</button><button className="button button-primary" onClick={() => setShowRecordDialog(true)}><Plus size={14} />New record</button></div></div>
+            <div className="schema-line"><span><strong>{activeEntity.fields.length}</strong> fields</span><span><strong>{activeEntity.records.length}</strong> records</span><span><strong>{activeSystem.relationships.filter((relationship) => relationship.fromEntityId === activeEntity.id || relationship.toEntityId === activeEntity.id).length}</strong> relationships</span><span className="schema-status"><CircleDot size={10} />Schema stable</span></div>
+            <div className="record-toolbar"><div className="field-search"><Search size={15} /><input value={recordQuery} onChange={(event) => setRecordQuery(event.target.value)} placeholder={`Search ${activeEntity.pluralLabel.toLowerCase()}...`} /></div><span>{visibleRecords.length} of {activeEntity.records.length} records</span></div>
+            <div className="records-table panel">{activeEntity.fields.length === 0 ? <EmptyState title="No fields defined" detail="Add a field before creating records." /> : <><div className="records-head"><span>Record</span>{activeEntity.fields.map((field) => <span key={field.id}>{field.name}</span>)}<span /></div>{visibleRecords.map((record) => <div key={record.id} className="record-row"><button className="record-name" onClick={() => { setEditingRecord(record); setShowRecordDialog(true); }}><span>{String(record.values[activeEntity.fields[0]?.name] || "Untitled")}</span><small>{record.id.slice(-8)}</small></button>{activeEntity.fields.map((field) => <span key={field.id} className="record-value">{formatFieldValue(record.values[field.name], field)}</span>)}<button className="record-delete" onClick={() => deleteRecord(record.id)} aria-label="Delete record"><Trash2 size={14} /></button></div>)}{visibleRecords.length === 0 && <EmptyState title="No records yet" detail="Create the first record for this entity." />}</>}</div>
+            <div className="relationship-list">{activeSystem.relationships.filter((relationship) => relationship.fromEntityId === activeEntity.id || relationship.toEntityId === activeEntity.id).map((relationship) => <span key={relationship.id}><Link2 size={12} />{relationship.name} · one-to-many</span>)}</div>
+          </div> : <div className="builder-empty compact panel"><Boxes size={22} /><span>Create your first entity to define a data model.</span></div>}
+        </section>
+      </div>
+      {showSystemDialog && <CreateSystemDialog onClose={() => setShowSystemDialog(false)} onCreate={onCreateSystem} />}
+      {showEntityDialog && <CreateEntityDialog onClose={() => setShowEntityDialog(false)} onCreate={createEntity} />}
+      {showFieldDialog && <CreateFieldDialog onClose={() => setShowFieldDialog(false)} onCreate={createField} />}
+      {showRecordDialog && activeEntity && <RecordDialog entity={activeEntity} record={editingRecord} onClose={() => { setShowRecordDialog(false); setEditingRecord(null); }} onSave={saveRecord} />}
+      {showRelationshipDialog && activeEntity && <RelationshipDialog entity={activeEntity} entities={activeSystem.entities} onClose={() => setShowRelationshipDialog(false)} onCreate={addRelationship} />}
+    </>
+  );
+}
+
+function formatFieldValue(value: unknown, field: PlatformField) {
+  if (value === undefined || value === null || value === "") return "—";
+  if (field.type === "boolean") return value ? "true" : "false";
+  return String(value);
+}
+
+function CreateSystemDialog({ onClose, onCreate }: { onClose: () => void; onCreate: (name: string, description: string) => Promise<void> }) {
+  const [name, setName] = useState("");
+  const [description, setDescription] = useState("");
+  return <div className="dialog-backdrop" onMouseDown={onClose}><div className="dialog" onMouseDown={(event) => event.stopPropagation()}><div className="dialog-heading"><div><div className="eyebrow">Platform primitive</div><h2>Create system</h2><p>A portable container for your entities, records, and views.</p></div><button className="icon-button" onClick={onClose} aria-label="Close"><X size={17} /></button></div><label>System name<input autoFocus value={name} onChange={(event) => setName(event.target.value)} placeholder="e.g. Research OS" /></label><label>Description<textarea value={description} onChange={(event) => setDescription(event.target.value)} placeholder="What will this system help you build?" rows={3} /></label><div className="dialog-actions"><button className="button button-quiet" onClick={onClose}>Cancel</button><button className="button button-primary" disabled={!name.trim()} onClick={() => void onCreate(name, description).then(onClose)}><Plus size={15} />Create system</button></div></div></div>;
+}
+
+function CreateEntityDialog({ onClose, onCreate }: { onClose: () => void; onCreate: (name: string, description: string) => Promise<void> }) {
+  const [name, setName] = useState("");
+  const [description, setDescription] = useState("");
+  return <div className="dialog-backdrop" onMouseDown={onClose}><div className="dialog" onMouseDown={(event) => event.stopPropagation()}><div className="dialog-heading"><div><div className="eyebrow">Schema builder</div><h2>New entity</h2><p>Entities are reusable record types inside this system.</p></div><button className="icon-button" onClick={onClose} aria-label="Close"><X size={17} /></button></div><label>Entity name<input autoFocus value={name} onChange={(event) => setName(event.target.value)} placeholder="e.g. Task" /></label><label>Description<textarea value={description} onChange={(event) => setDescription(event.target.value)} placeholder="What does this entity represent?" rows={3} /></label><div className="dialog-actions"><button className="button button-quiet" onClick={onClose}>Cancel</button><button className="button button-primary" disabled={!name.trim()} onClick={() => void onCreate(name, description)}><Plus size={15} />Create entity</button></div></div></div>;
+}
+
+function CreateFieldDialog({ onClose, onCreate }: { onClose: () => void; onCreate: (name: string, type: PlatformFieldType, required: boolean, options: string) => Promise<void> }) {
+  const [name, setName] = useState("");
+  const [type, setType] = useState<PlatformFieldType>("text");
+  const [required, setRequired] = useState(false);
+  const [options, setOptions] = useState("");
+  return <div className="dialog-backdrop" onMouseDown={onClose}><div className="dialog" onMouseDown={(event) => event.stopPropagation()}><div className="dialog-heading"><div><div className="eyebrow">Schema builder</div><h2>Add field</h2><p>Start with a small stable field vocabulary.</p></div><button className="icon-button" onClick={onClose} aria-label="Close"><X size={17} /></button></div><label>Field name<input autoFocus value={name} onChange={(event) => setName(event.target.value)} placeholder="e.g. Status" /></label><label>Type<select value={type} onChange={(event) => setType(event.target.value as PlatformFieldType)}><option value="text">Text</option><option value="long-text">Long text</option><option value="number">Number</option><option value="boolean">Boolean</option><option value="date">Date</option><option value="select">Select</option><option value="relation">Relation</option></select></label>{type === "select" && <label>Options <span className="label-hint">comma separated</span><input value={options} onChange={(event) => setOptions(event.target.value)} placeholder="Backlog, In progress, Done" /></label>}<label className="check-label"><input type="checkbox" checked={required} onChange={(event) => setRequired(event.target.checked)} />Required field</label><div className="dialog-actions"><button className="button button-quiet" onClick={onClose}>Cancel</button><button className="button button-primary" disabled={!name.trim()} onClick={() => void onCreate(name, type, required, options)}><Plus size={15} />Add field</button></div></div></div>;
+}
+
+function RecordDialog({ entity, record, onClose, onSave }: { entity: PlatformEntity; record: PlatformRecord | null; onClose: () => void; onSave: (values: Record<string, unknown>) => Promise<void> }) {
+  const [values, setValues] = useState<Record<string, unknown>>(record?.values ?? {});
+  return <div className="dialog-backdrop" onMouseDown={onClose}><div className="dialog record-dialog" onMouseDown={(event) => event.stopPropagation()}><div className="dialog-heading"><div><div className="eyebrow">Data / {entity.pluralLabel}</div><h2>{record ? "Edit record" : "New record"}</h2><p>Values are stored locally with this system definition.</p></div><button className="icon-button" onClick={onClose} aria-label="Close"><X size={17} /></button></div>{entity.fields.map((field) => <label key={field.id}>{field.name}{field.type === "long-text" ? <textarea rows={3} value={String(values[field.name] ?? "")} onChange={(event) => setValues({ ...values, [field.name]: event.target.value })} /> : field.type === "boolean" ? <input type="checkbox" checked={Boolean(values[field.name])} onChange={(event) => setValues({ ...values, [field.name]: event.target.checked })} /> : field.type === "select" ? <select value={String(values[field.name] ?? "")} onChange={(event) => setValues({ ...values, [field.name]: event.target.value })}><option value="">Select…</option>{(field.config?.options ?? []).map((option) => <option key={option} value={option}>{option}</option>)}</select> : <input type={field.type === "number" ? "number" : field.type === "date" ? "date" : "text"} value={String(values[field.name] ?? "")} onChange={(event) => setValues({ ...values, [field.name]: event.target.value })} />}</label>)}<div className="dialog-actions"><button className="button button-quiet" onClick={onClose}>Cancel</button><button className="button button-primary" disabled={entity.fields.length === 0} onClick={() => void onSave(values)}><Check size={15} />Save record</button></div></div></div>;
+}
+
+function RelationshipDialog({ entity, entities, onClose, onCreate }: { entity: PlatformEntity; entities: PlatformEntity[]; onClose: () => void; onCreate: (toEntityId: string, name: string) => Promise<void> }) {
+  const [toEntityId, setToEntityId] = useState(entities.find((item) => item.id !== entity.id)?.id ?? "");
+  const [name, setName] = useState("");
+  return <div className="dialog-backdrop" onMouseDown={onClose}><div className="dialog" onMouseDown={(event) => event.stopPropagation()}><div className="dialog-heading"><div><div className="eyebrow">Schema builder</div><h2>Relate entities</h2><p>Create a one-to-many link from {entity.name}.</p></div><button className="icon-button" onClick={onClose} aria-label="Close"><X size={17} /></button></div><label>Related entity<select value={toEntityId} onChange={(event) => setToEntityId(event.target.value)}>{entities.filter((item) => item.id !== entity.id).map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}</select></label><label>Relationship label<input value={name} onChange={(event) => setName(event.target.value)} placeholder="e.g. contains tasks" /></label><div className="dialog-actions"><button className="button button-quiet" onClick={onClose}>Cancel</button><button className="button button-primary" disabled={!toEntityId} onClick={() => void onCreate(toEntityId, name)}><Link2 size={15} />Create relationship</button></div></div></div>;
+}
+
 function PageHeader({ eyebrow, title, description, action }: { eyebrow: string; title: string; description: string; action?: React.ReactNode }) {
   return <div className="page-header"><div><div className="eyebrow">{eyebrow}</div><h1>{title}</h1><p>{description}</p></div>{action}</div>;
 }
@@ -599,7 +1037,7 @@ function ModulesView({ onNavigate }: { onNavigate: (view: View) => void }) {
 }
 
 function SettingsView({ onReset, onExport }: { onReset: () => void; onExport: () => void }) {
-  return <><PageHeader eyebrow="System / Administration" title="Administration" description="Local operating preferences and safety boundaries for the Command Center." /><div className="settings-grid"><div className="settings-panel panel"><div className="panel-heading"><div><h2>Runtime</h2><p>How this workspace operates</p></div><span className="setting-ok"><Check size={13} />Healthy</span></div><SettingRow icon={HardDrive} label="Storage mode" value="Browser local storage" detail="Available with no network" /><SettingRow icon={CloudOff} label="Network dependency" value="None" detail="Optional adapters are disconnected" /><SettingRow icon={BrainCircuit} label="AI dependency" value="None" detail="Core workflows run without AI" /><SettingRow icon={LockKeyhole} label="Credential policy" value="Server / environment only" detail="No provider keys in client code" /></div><div className="settings-panel panel"><div className="panel-heading"><div><h2>Workspace data</h2><p>Control your local registry</p></div><Database size={18} className="panel-icon" /></div><div className="data-action"><div><strong>Restore initial map</strong><p>Reset projects and activity to the original consolidation snapshot.</p></div><button className="button button-danger" onClick={onReset}><RefreshCw size={15} />Restore</button></div><div className="data-action"><div><strong>Export workspace</strong><p>Download a portable JSON copy of your local operating state.</p></div><button className="button button-quiet" onClick={onExport}><Archive size={15} />Export</button></div></div></div><div className="principles"><span>Operating principles</span><div><strong>S3 provides direction</strong><strong>Fonzie explores</strong><strong>Alfonzo orchestrates</strong><strong>Sofia operates</strong></div></div></>;
+  return <><PageHeader eyebrow="System / Administration" title="Administration" description="Local operating preferences and safety boundaries for the Command Center." /><div className="settings-grid"><div className="settings-panel panel"><div className="panel-heading"><div><h2>Runtime</h2><p>How this workspace operates</p></div><span className="setting-ok"><Check size={13} />Healthy</span></div><SettingRow icon={HardDrive} label="Storage mode" value="SQLite + fallback" detail="Local database with browser offline continuity" /><SettingRow icon={CloudOff} label="Network dependency" value="None" detail="Optional adapters never block the core" /><SettingRow icon={BrainCircuit} label="AI dependency" value="None" detail="Core workflows run without AI" /><SettingRow icon={LockKeyhole} label="Credential policy" value="Server / environment only" detail="No provider keys in client code" /></div><div className="settings-panel panel"><div className="panel-heading"><div><h2>Workspace data</h2><p>Control your local registry</p></div><Database size={18} className="panel-icon" /></div><div className="data-action"><div><strong>Restore initial map</strong><p>Reset projects and activity to the original consolidation snapshot.</p></div><button className="button button-danger" onClick={onReset}><RefreshCw size={15} />Restore</button></div><div className="data-action"><div><strong>Export workspace</strong><p>Download a portable JSON copy of your local operating state.</p></div><button className="button button-quiet" onClick={onExport}><Archive size={15} />Export</button></div></div></div><div className="principles"><span>Operating principles</span><div><strong>S3 provides direction</strong><strong>Fonzie explores</strong><strong>Alfonzo orchestrates</strong><strong>Sofia operates</strong></div></div></>;
 }
 
 function SettingRow({ icon: Icon, label, value, detail }: { icon: typeof HardDrive; label: string; value: string; detail: string }) {
