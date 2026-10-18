@@ -1,2 +1,3 @@
 - [Offline Command Center](offline-command-center.md) — core workflows are local-first; AI and network services remain optional adapters.
 - [Portable system builder](portable-system-builder.md) — generic systems/entities/fields/records are the foundation; domain apps must be user-created definitions.
+- [Perpetual trading terminal](perpetual-terminal.md) — GoodCrypto X docs are a behavioral reference; keep the Command Center integration paper-first and clearly non-parity.

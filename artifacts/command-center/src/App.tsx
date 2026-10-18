@@ -8,6 +8,7 @@ import {
   Boxes,
   BrainCircuit,
   CalendarDays,
+  CandlestickChart,
   Check,
   ChevronRight,
   CircleDot,
@@ -40,8 +41,10 @@ import {
   X,
   Zap,
 } from "lucide-react";
+import TradingTerminal from "./TradingTerminal";
 
 type View =
+  | "trading"
   | "systems"
   | "overview"
   | "projects"
@@ -366,6 +369,7 @@ const layerInfo = [
 ];
 
 const navItems: Array<{ id: View; label: string; icon: typeof LayoutDashboard }> = [
+  { id: "trading", label: "Perp terminal", icon: CandlestickChart },
   { id: "systems", label: "System builder", icon: Boxes },
   { id: "overview", label: "Overview", icon: LayoutDashboard },
   { id: "projects", label: "Projects", icon: FolderKanban },
@@ -404,7 +408,7 @@ function downloadJson(filename: string, data: unknown) {
 }
 
 function App() {
-  const [view, setView] = useState<View>("systems");
+  const [view, setView] = useState<View>("trading");
   const [projects, setProjects] = useState<Project[]>(() => loadLocal("cc-projects", seedProjects));
   const [activity, setActivity] = useState<ActivityEntry[]>(() => loadLocal("cc-activity", seedActivity));
   const [platformState, setPlatformState] = useState<PlatformState>(() => loadLocal("cc-platform-state", emptyPlatformState));
@@ -570,6 +574,8 @@ function App() {
 
   const renderView = () => {
     switch (view) {
+      case "trading":
+        return <TradingTerminal />;
       case "systems":
         return <SystemBuilderView state={platformState} activeSystemId={activeSystemId} onSelectSystem={setActiveSystemId} onCreateSystem={createSystem} onChange={updatePlatformState} onNotice={setNotice} />;
       case "projects":

@@ -14,7 +14,7 @@ app.use(
         return {
           id: req.id,
           method: req.method,
-          url: req.url?.split("?")[0],
+          url: req.url?.split("?")[0]?.replace(/(\/api\/trading\/webhooks\/)[^/]+/, "$1[redacted]"),
         };
       },
       res(res) {
@@ -26,6 +26,8 @@ app.use(
   }),
 );
 app.use(cors());
+// Webhook bodies are trigger signals only. Preserve them as opaque bytes and do not parse or log their contents.
+app.use("/api/trading/webhooks", express.raw({ type: "*/*", limit: "16kb" }));
 app.use(express.json());
 app.use(express.urlencoded({ extended: true }));
 

@@ -10,9 +10,9 @@ const databasePath =
 
 mkdirSync(path.dirname(databasePath), { recursive: true });
 
-const sqlite = new Database(databasePath);
-sqlite.pragma("journal_mode = WAL");
-sqlite.pragma("foreign_keys = ON");
+export const platformSqlite = new Database(databasePath);
+platformSqlite.pragma("journal_mode = WAL");
+platformSqlite.pragma("foreign_keys = ON");
 
 export const systemsTable = sqliteTable("systems", {
   id: text("id").primaryKey(),
@@ -123,13 +123,13 @@ export const platformSchema = {
   appSettingsTable,
 };
 
-export const platformDb = drizzle(sqlite, { schema: platformSchema });
+export const platformDb = drizzle(platformSqlite, { schema: platformSchema });
 
 let initialized = false;
 
 export function initializePlatformDatabase() {
   if (initialized) return;
-  sqlite.exec(`
+  platformSqlite.exec(`
     CREATE TABLE IF NOT EXISTS systems (
       id TEXT PRIMARY KEY,
       name TEXT NOT NULL,
