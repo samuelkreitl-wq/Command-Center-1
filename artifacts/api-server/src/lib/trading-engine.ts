@@ -597,7 +597,7 @@ export async function refreshMarkets(): Promise<MarketRefreshResult> {
       );
     }
     freshness = "live";
-    processPriceRules(undefined, undefined, previousPrices);
+    processPriceRules(previousPrices);
     tradingDb.exec(`
       DELETE FROM trading_market_ticks
       WHERE id IN (

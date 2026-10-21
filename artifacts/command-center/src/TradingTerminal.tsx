@@ -46,16 +46,16 @@ function PriceChart({ market }: { market?: Market }) {
     return points.map((value, index) => `${(index / (points.length - 1)) * 100},${88 - ((value - low) / span) * 76}`).join(" ");
   }, [points]);
   return <div className="tt-chart-wrap">
-    <div className="tt-chart-heading"><strong>Mark price · recent reference</strong><span>{market?.updatedAt ? `Updated ${dateTime(market.updatedAt)}` : "Awaiting market history"}</span></div>
+    <div className="tt-chart-heading"><strong>Hyperliquid mark-price snapshots</strong><span>{market?.updatedAt ? `Updated ${dateTime(market.updatedAt)}` : "Awaiting live market data"}</span></div>
     <div className="tt-chart">
       {path ? <svg viewBox="0 0 100 100" preserveAspectRatio="none" role="img" aria-label={`${market?.symbol} price history`}>
         <defs><linearGradient id="tt-chart-fill" x1="0" x2="0" y1="0" y2="1"><stop offset="0%" stopColor="#63d6c2" stopOpacity=".22" /><stop offset="100%" stopColor="#63d6c2" stopOpacity="0" /></linearGradient></defs>
         {[15, 38, 62, 85].map((y) => <line key={y} x1="0" x2="100" y1={y} y2={y} className="tt-chart-grid" />)}
         <polygon points={`0,100 ${path} 100,100`} className="tt-chart-area" />
         <polyline points={path} className="tt-chart-line" />
-      </svg> : <div className="tt-chart-empty">{market ? "Price history is not available for this market." : "Select a market to view price history."}</div>}
+      </svg> : <div className="tt-chart-empty">{market ? "Live price history is not available for this market yet." : "No verified live Hyperliquid market data is available."}</div>}
     </div>
-    <div className="tt-axis"><span>Earlier</span><span>Reference history</span><span>Latest</span></div>
+    <div className="tt-axis"><span>Earlier</span><span>Hyperliquid snapshots</span><span>Latest</span></div>
   </div>;
 }
 
@@ -107,10 +107,11 @@ export default function TradingTerminal() {
   const openOrders = data?.orders?.filter((order) => !["filled", "cancelled"].includes(order.status)) ?? [];
   const openPositions = data?.positions?.filter((position) => position.status === "open") ?? [];
   useEffect(() => {
-    if (data?.markets) setMarkets(data.markets);
-    if (data?.marketFreshness) setMarketFreshness(data.marketFreshness);
-    if (data?.marketError) setMarketError(data.marketError);
-  }, [data?.markets, data?.marketFreshness, data?.marketError]);
+    if (!data) return;
+    setMarkets(data.markets ?? []);
+    setMarketFreshness(data.marketFreshness ?? "unavailable");
+    setMarketError(data.marketError ?? "");
+  }, [data]);
   useEffect(() => {
     const timer = window.setInterval(() => void reload(true), 15000);
     return () => window.clearInterval(timer);
@@ -162,7 +163,7 @@ export default function TradingTerminal() {
   });
   return <section className="tt-root" aria-label="Paper perpetual trading terminal">
     <header className="tt-topline">
-      <div className="tt-title"><div className="tt-mark">PX</div><div><h2>Perpetuals</h2><p>Compact execution surface · simulated environment</p></div></div>
+      <div className="tt-title"><div className="tt-mark">PX</div><div><h2>Perpetuals</h2><p>Hyperliquid REST snapshots · 15s refresh · paper-only execution</p></div></div>
       <div className="tt-top-actions"><span className="tt-paper-label">PAPER EXECUTION</span><button className="tt-button quiet" onClick={() => void Promise.all([reload(true), fetchMarkets()])} disabled={refreshing}><RefreshCw size={13} />{refreshing ? "Refreshing" : "Refresh"}</button><button className="tt-button" onClick={() => setShowBot(true)} disabled={!liveMarket}><Bot size={13} />Configure bot</button></div>
     </header>
     {error && <div role="alert" className="tt-error"><strong>Request issue:</strong> {error}<button className="tt-button small quiet" style={{ marginLeft: 8 }} onClick={() => void reload(true)}>Retry snapshot</button></div>}
@@ -259,7 +260,7 @@ export default function TradingTerminal() {
   </section>;
 }
 
-function BotDialog({ market, markPrice, busy, onClose, onSubmit }: { market: string; markPrice?: number; busy: boolean; onClose: () => void; onSubmit: (payload: Record<string, unknown>) => void }) {
+function BotDialog({ market, markPrice, marketReady, busy, onClose, onSubmit }: { market: string; markPrice?: number; marketReady: boolean; busy: boolean; onClose: () => void; onSubmit: (payload: Record<string, unknown>) => void }) {
   const [type, setType] = useState<"dca" | "grid">("dca");
   const [side, setSide] = useState<"long" | "short">("long");
   const [size, setSize] = useState("0.01");
@@ -335,7 +336,7 @@ function BotDialog({ market, markPrice, busy, onClose, onSubmit }: { market: str
             {type === "dca" && <label className="tt-check tt-field full"><input type="checkbox" checked={repeatOnClose} onChange={(event) => setRepeatOnClose(event.target.checked)} /> Repeat strategy after close</label>}
           </div>
         </div>
-        <div className="tt-dialog-actions"><button type="button" className="tt-button quiet" onClick={onClose}>Back</button><button type="submit" className="tt-button primary" disabled={busy || !market}><Bot size={12} />Create paper bot</button></div>
+        <div className="tt-dialog-actions"><button type="button" className="tt-button quiet" onClick={onClose}>Back</button><button type="submit" className="tt-button primary" disabled={busy || !market || !marketReady}><Bot size={12} />Create paper bot</button></div>
       </form>
     </section>
   </div>;
