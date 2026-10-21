@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { Activity, Bot, CandlestickChart, Copy, Plus, RefreshCw, ShieldAlert, X } from "lucide-react";
 import "./trading-terminal.css";
 
-type Market = { symbol: string; base: string; markPrice: number; indexPrice: number; fundingRate: number; dayChangePct: number; volume24h: number; source: "hyperliquid"; updatedAt: string; history: number[] };
+type Market = { symbol: string; base: string; name: string; markPrice: number; indexPrice: number; fundingRate: number; dayChangePct: number; volume24h: number; bestBid: number | null; bestAsk: number | null; bidSize: number | null; askSize: number | null; source: "kraken"; updatedAt: string; history: number[] };
 type Order = { id: string; market: string; side: string; orderType: string; status: string; size: number; leverage: number; limitPrice?: number; triggerPrice?: number; triggerMode?: string; createdAt: string };
 type Position = { id: string; market: string; side: string; size: number; avgEntryPrice: number; markPrice: number; leverage: number; unrealizedPnl: number; realizedPnl: number; status: string; openedAt: string };
 type TradingBot = { id: string; market: string; type: string; side: string; status: string; entryMode: string; size: number; leverage: number; averagingCount: number; repeatOnClose: boolean; createdAt: string };
@@ -13,6 +13,11 @@ type Snapshot = { account: { id: string; label: string; mode: "paper"; status: s
 type Target = { triggerMode: "price" | "webhook"; triggerPrice?: number; quantityPercent: number };
 
 const number = (value: unknown, digits = 2) => Number(value ?? 0).toLocaleString("en-US", { minimumFractionDigits: digits, maximumFractionDigits: digits });
+const price = (value: number | null | undefined) => {
+  if (value === null || value === undefined || !Number.isFinite(value)) return "—";
+  const digits = value >= 1000 ? 2 : value >= 1 ? 4 : value >= 0.01 ? 6 : 8;
+  return number(value, digits);
+};
 const dateTime = (value: string) => value ? new Date(value).toLocaleString([], { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" }) : "—";
 const webhookToken = (url: string, id: string) => { try { return new URL(url, window.location.origin).pathname.split("/").filter(Boolean).pop() || id; } catch { return url.split("/").filter(Boolean).pop() || id; } };
 const absoluteWebhookUrl = (url: string) => new URL(url, window.location.origin).toString();
@@ -46,16 +51,16 @@ function PriceChart({ market }: { market?: Market }) {
     return points.map((value, index) => `${(index / (points.length - 1)) * 100},${88 - ((value - low) / span) * 76}`).join(" ");
   }, [points]);
   return <div className="tt-chart-wrap">
-    <div className="tt-chart-heading"><strong>Hyperliquid mark-price snapshots</strong><span>{market?.updatedAt ? `Updated ${dateTime(market.updatedAt)}` : "Awaiting live market data"}</span></div>
+    <div className="tt-chart-heading"><strong>Kraken Futures mark-price snapshots</strong><span>{market?.updatedAt ? `Updated ${dateTime(market.updatedAt)}` : "Awaiting live market data"}</span></div>
     <div className="tt-chart">
       {path ? <svg viewBox="0 0 100 100" preserveAspectRatio="none" role="img" aria-label={`${market?.symbol} price history`}>
         <defs><linearGradient id="tt-chart-fill" x1="0" x2="0" y1="0" y2="1"><stop offset="0%" stopColor="#63d6c2" stopOpacity=".22" /><stop offset="100%" stopColor="#63d6c2" stopOpacity="0" /></linearGradient></defs>
         {[15, 38, 62, 85].map((y) => <line key={y} x1="0" x2="100" y1={y} y2={y} className="tt-chart-grid" />)}
         <polygon points={`0,100 ${path} 100,100`} className="tt-chart-area" />
         <polyline points={path} className="tt-chart-line" />
-      </svg> : <div className="tt-chart-empty">{market ? "Live price history is not available for this market yet." : "No verified live Hyperliquid market data is available."}</div>}
+      </svg> : <div className="tt-chart-empty">{market ? "Live price history is not available for this market yet." : "No verified live Kraken Futures market data is available."}</div>}
     </div>
-    <div className="tt-axis"><span>Earlier</span><span>Hyperliquid snapshots</span><span>Latest</span></div>
+    <div className="tt-axis"><span>Earlier</span><span>Kraken Futures snapshots</span><span>Latest</span></div>
   </div>;
 }
 
@@ -87,11 +92,11 @@ export default function TradingTerminal() {
       const result = await response.json() as { markets?: Market[]; freshness?: "live" | "stale" | "unavailable"; error?: string };
       setMarkets(result.markets ?? []);
       setMarketFreshness(result.freshness ?? "unavailable");
-      if (!response.ok) throw new Error(result.error ?? `Hyperliquid market refresh failed (${response.status})`);
+      if (!response.ok) throw new Error(result.error ?? `Kraken Futures market refresh failed (${response.status})`);
       setMarketError("");
     } catch (cause) {
       setMarketFreshness((current) => current === "live" ? "stale" : current);
-      setMarketError(cause instanceof Error ? cause.message : "Hyperliquid live market feed is unavailable.");
+      setMarketError(cause instanceof Error ? cause.message : "Kraken Futures live market feed is unavailable.");
     }
   }, []);
   useEffect(() => { void fetchMarkets(); }, [fetchMarkets]);
@@ -163,19 +168,19 @@ export default function TradingTerminal() {
   });
   return <section className="tt-root" aria-label="Paper perpetual trading terminal">
     <header className="tt-topline">
-      <div className="tt-title"><div className="tt-mark">PX</div><div><h2>Perpetuals</h2><p>Hyperliquid REST snapshots · 15s refresh · paper-only execution</p></div></div>
+      <div className="tt-title"><div className="tt-mark">PX</div><div><h2>Perpetuals</h2><p>Kraken Futures REST snapshots · 15s refresh · paper-only execution</p></div></div>
       <div className="tt-top-actions"><span className="tt-paper-label">PAPER EXECUTION</span><button className="tt-button quiet" onClick={() => void Promise.all([reload(true), fetchMarkets()])} disabled={refreshing}><RefreshCw size={13} />{refreshing ? "Refreshing" : "Refresh"}</button><button className="tt-button" onClick={() => setShowBot(true)} disabled={!liveMarket}><Bot size={13} />Configure bot</button></div>
     </header>
     {error && <div role="alert" className="tt-error"><strong>Request issue:</strong> {error}<button className="tt-button small quiet" style={{ marginLeft: 8 }} onClick={() => void reload(true)}>Retry snapshot</button></div>}
     {marketError && <div role="alert" className="tt-error">{marketError}<button className="tt-button small quiet" style={{ marginLeft: 8 }} onClick={() => void fetchMarkets()}>Retry markets</button></div>}
     {loading && !data ? <div className="tt-loading" aria-label="Loading trading data"><div className="tt-skeleton" /><div className="tt-skeleton" style={{ height: 180 }} /><div className="tt-skeleton" style={{ height: 100 }} /></div> : <>
       <div className="tt-overview">
-        <div className="tt-symbol-select"><select aria-label="Selected market" value={currentSymbol} onChange={(event) => setSelected(event.target.value)}>{allMarkets.length ? allMarkets.map((market) => <option key={market.symbol} value={market.symbol}>{market.symbol}</option>) : <option value="">No markets available</option>}</select><span className="tt-source">{liveMarket ? "LIVE · HYPERLIQUID" : marketFreshness === "stale" ? "STALE · LAST LIVE QUOTE" : "LIVE FEED UNAVAILABLE"}</span></div>
-        <div className="tt-market-price">{currentMarket ? `$${number(currentMarket.markPrice)}` : "—"}<small>MARK PRICE · USD</small></div>
+        <div className="tt-symbol-select"><select aria-label="Selected market" value={currentSymbol} onChange={(event) => setSelected(event.target.value)}>{allMarkets.length ? allMarkets.map((market) => <option key={market.symbol} value={market.symbol}>{market.symbol} · {market.name}</option>) : <option value="">No markets available</option>}</select><span className="tt-source">{liveMarket ? "LIVE · KRAKEN FUTURES" : marketFreshness === "stale" ? "STALE · LAST LIVE QUOTE" : "LIVE FEED UNAVAILABLE"}</span></div>
+        <div className="tt-market-price">{currentMarket ? `$${price(currentMarket.markPrice)}` : "—"}<small>MARK PRICE · USD</small></div>
         <div className="tt-stats">
           <div className="tt-stat"><span>24h change</span><strong className={(currentMarket?.dayChangePct ?? 0) >= 0 ? "tt-positive" : "tt-negative"}>{currentMarket ? `${currentMarket.dayChangePct >= 0 ? "+" : ""}${number(currentMarket.dayChangePct)}%` : "—"}</strong></div>
-          <div className="tt-stat"><span>Index</span><strong>{currentMarket ? `$${number(currentMarket.indexPrice)}` : "—"}</strong></div>
-          <div className="tt-stat"><span>Funding / 8h</span><strong>{currentMarket ? `${number(currentMarket.fundingRate * 100, 4)}%` : "—"}</strong></div>
+          <div className="tt-stat"><span>Index</span><strong>{currentMarket ? `$${price(currentMarket.indexPrice)}` : "—"}</strong></div>
+          <div className="tt-stat"><span>Relative funding rate</span><strong>{currentMarket ? `${number(currentMarket.fundingRate * 100, 4)}%` : "—"}</strong></div>
           <div className="tt-stat"><span>24h volume</span><strong>{currentMarket ? `$${number(currentMarket.volume24h / 1_000_000, 1)}m` : "—"}</strong></div>
         </div>
       </div>
@@ -190,7 +195,7 @@ export default function TradingTerminal() {
                 <div className="tt-form-grid">
                   <label className="tt-field">Order type<select value={orderType} onChange={(event) => setOrderType(event.target.value as typeof orderType)}><option value="market">Market</option><option value="limit">Limit</option><option value="stop">Stop</option><option value="trailing">Trailing stop</option></select></label>
                   <label className="tt-field">Trigger mode<select value={triggerMode} onChange={(event) => setTriggerMode(event.target.value as typeof triggerMode)}><option value="price">Price condition</option><option value="webhook">Webhook condition</option></select></label>
-                  <label className="tt-field">Size (base)<input type="number" min="0.000001" step="any" required value={size} onChange={(event) => setSize(event.target.value)} /></label>
+                  <label className="tt-field">Paper size (base-equivalent)<input type="number" min="0.000001" step="any" required value={size} onChange={(event) => setSize(event.target.value)} /></label>
                   <label className="tt-field">Leverage<input type="number" min="1" max="100" step="1" required value={leverage} onChange={(event) => setLeverage(event.target.value)} /></label>
                   {orderType === "limit" && <label className="tt-field full">Limit price<input type="number" min="0" step="any" required value={limitPrice} onChange={(event) => setLimitPrice(event.target.value)} placeholder="USD" /></label>}
                   {(orderType === "stop" || orderType === "trailing") && <label className="tt-field full">Trigger price<input type="number" min="0" step="any" required={triggerMode === "price"} value={triggerPrice} onChange={(event) => setTriggerPrice(event.target.value)} placeholder={triggerMode === "webhook" ? "Optional for webhook trigger" : "USD"} /></label>}
@@ -214,8 +219,14 @@ export default function TradingTerminal() {
               </form>
             </section>
             <section className="tt-panel">
-              <div className="tt-panel-head"><h3>Order book</h3><span>LIVE DEPTH NOT CONNECTED</span></div>
-              <div className="tt-book-empty">No Hyperliquid order-book feed is connected. Synthetic bid/ask levels are not shown.</div>
+              <div className="tt-panel-head"><h3>Kraken top of book</h3><span>{liveMarket ? "LEVEL 1 · LIVE TICKER" : marketFreshness === "stale" ? "STALE · LAST TICKER" : "FEED UNAVAILABLE"}</span></div>
+              <div className="tt-depth">
+                {currentMarket?.bestBid != null && currentMarket.bestAsk != null ? <>
+                  <div className="tt-depth-line ask"><span>Best ask · size {currentMarket.askSize == null ? "—" : number(currentMarket.askSize, 4)}</span><strong>${price(currentMarket.bestAsk)}</strong></div>
+                  <div className="tt-depth-line"><span>Spread</span><strong>${price(currentMarket.bestAsk - currentMarket.bestBid)}</strong></div>
+                  <div className="tt-depth-line"><span>Best bid · size {currentMarket.bidSize == null ? "—" : number(currentMarket.bidSize, 4)}</span><strong>${price(currentMarket.bestBid)}</strong></div>
+                </> : <div className="tt-book-empty">Kraken did not return a verified best bid and ask. No synthetic levels are shown.</div>}
+              </div>
             </section>
           </div>
         </div>
@@ -231,9 +242,9 @@ export default function TradingTerminal() {
             </div>
             <div className="tt-list">
               {tab === "orders" && (openOrders.length ? openOrders.map((order) => <div className="tt-list-row" key={order.id}><div className="tt-list-main"><strong>{order.market} · {order.side.toUpperCase()} <span className="tt-badge">PAPER</span></strong><small>{order.orderType} · {number(order.size, 4)} · {order.leverage}× · {order.status}</small></div><button className="tt-button small danger" onClick={() => cancel("orders", order.id)} disabled={busy}>Cancel</button></div>) : <div className="tt-empty">No open paper orders.</div>)}
-              {tab === "positions" && (openPositions.length ? openPositions.map((position) => <div className="tt-list-row" key={position.id}><div className="tt-list-main"><strong>{position.market} · {position.side.toUpperCase()}</strong><small>{number(position.size, 4)} · Entry ${number(position.avgEntryPrice)} · {position.leverage}×</small></div><div className={position.unrealizedPnl >= 0 ? "tt-positive" : "tt-negative"}>{position.unrealizedPnl >= 0 ? "+" : ""}${number(position.unrealizedPnl)}</div><button className="tt-button small danger" onClick={() => closePosition(position.id)} disabled={busy || !liveMarket}>Close</button></div>) : <div className="tt-empty">No open paper positions.</div>)}
+              {tab === "positions" && (openPositions.length ? openPositions.map((position) => <div className="tt-list-row" key={position.id}><div className="tt-list-main"><strong>{position.market} · {position.side.toUpperCase()}</strong><small>{number(position.size, 4)} · Entry ${price(position.avgEntryPrice)} · {position.leverage}×</small></div><div className={position.unrealizedPnl >= 0 ? "tt-positive" : "tt-negative"}>{position.unrealizedPnl >= 0 ? "+" : ""}${number(position.unrealizedPnl)}</div><button className="tt-button small danger" onClick={() => closePosition(position.id)} disabled={busy || !liveMarket}>Close</button></div>) : <div className="tt-empty">No open paper positions.</div>)}
               {tab === "bots" && (data?.bots?.length ? data.bots.map((bot) => <div className="tt-list-row" key={bot.id}><div className="tt-list-main"><strong>{bot.market} · {bot.type.toUpperCase()} <span className="tt-badge">PAPER</span></strong><small>{bot.side} · {bot.status} · {bot.entryMode} entry · {bot.averagingCount} steps</small></div><button className="tt-button small danger" onClick={() => cancel("bots", bot.id)} disabled={busy}>Stop</button></div>) : <div className="tt-empty">No configured paper bots. Use Configure bot to create one.</div>)}
-              {tab === "history" && (data?.executions?.length ? data.executions.slice(0, 12).map((item) => <div className="tt-history-grid" key={item.id}><div>{item.market} · {item.action}<small>{dateTime(item.createdAt)}</small></div><span>{number(item.size, 4)} @ ${number(item.price)}</span><strong className={item.pnl >= 0 ? "tt-positive" : "tt-negative"}>{item.pnl >= 0 ? "+" : ""}${number(item.pnl)}</strong></div>) : <div className="tt-empty">No paper executions recorded yet.</div>)}
+              {tab === "history" && (data?.executions?.length ? data.executions.slice(0, 12).map((item) => <div className="tt-history-grid" key={item.id}><div>{item.market} · {item.action}<small>{dateTime(item.createdAt)}</small></div><span>{number(item.size, 4)} @ ${price(item.price)}</span><strong className={item.pnl >= 0 ? "tt-positive" : "tt-negative"}>{item.pnl >= 0 ? "+" : ""}${number(item.pnl)}</strong></div>) : <div className="tt-empty">No paper executions recorded yet.</div>)}
             </div>
           </section>
           <section className="tt-mini-card">
@@ -245,12 +256,12 @@ export default function TradingTerminal() {
       <div className="tt-bottom">
         <section className="tt-panel tt-watch">
           <div className="tt-panel-head"><h3>Market watch</h3><button className="tt-button small quiet" onClick={() => void fetchMarkets()}><RefreshCw size={11} />Refresh markets</button></div>
-          {watchedMarkets.length ? watchedMarkets.map((market) => <button type="button" className={`tt-watch-row ${market.symbol === currentSymbol ? "selected" : ""}`} key={market.symbol} onClick={() => setSelected(market.symbol)}><strong>{market.symbol}</strong><span>${number(market.markPrice)}</span><span className={market.dayChangePct >= 0 ? "tt-positive" : "tt-negative"}>{market.dayChangePct >= 0 ? "+" : ""}{number(market.dayChangePct)}%</span></button>) : <div className="tt-empty">No live Hyperliquid markets available. No fallback quotes are shown.</div>}
+          {watchedMarkets.length ? watchedMarkets.map((market) => <button type="button" className={`tt-watch-row ${market.symbol === currentSymbol ? "selected" : ""}`} key={market.symbol} onClick={() => setSelected(market.symbol)}><strong>{market.symbol}</strong><span>${price(market.markPrice)}</span><span className={market.dayChangePct >= 0 ? "tt-positive" : "tt-negative"}>{market.dayChangePct >= 0 ? "+" : ""}{number(market.dayChangePct)}%</span></button>) : <div className="tt-empty">No live Kraken Futures markets available. No fallback quotes are shown.</div>}
         </section>
         <section className="tt-panel">
           <div className="tt-panel-head"><h3>Webhook controls</h3><span>PAPER TESTS ONLY</span></div>
           {data?.webhooks?.length ? <div className="tt-webhook-list">{data.webhooks.map((hook) => <div className="tt-webhook" key={hook.id}><div className="tt-webhook-copy"><strong>{hook.ownerType} · {hook.action} {hook.active ? <span className="tt-badge neutral">ACTIVE</span> : <span className="tt-badge neutral">INACTIVE</span>}</strong><small>{absoluteWebhookUrl(hook.url)}</small></div><div className="tt-webhook-controls"><button className="tt-button small quiet" title="Copy webhook URL" aria-label={`Copy ${hook.action} webhook URL`} onClick={() => void copyWebhook(hook.url)}><Copy size={10} /></button><button className="tt-button small" onClick={() => testWebhook(hook)} disabled={busy || !hook.active || !liveMarket}>Test</button></div></div>)}</div> : <div className="tt-empty">No webhook endpoints configured.</div>}
-          <div className="tt-lab"><strong>Paper webhook tests</strong><p>Test triggers use the latest verified Hyperliquid mark. If the live feed is stale or unavailable, tests and new paper orders are paused.</p><div className="tt-order-note">{liveMarket ? `Current verified ${currentSymbol} mark: $${number(currentMarket?.markPrice)}` : "Waiting for a verified live quote."}</div></div>
+          <div className="tt-lab"><strong>Paper webhook tests</strong><p>Test triggers use the latest verified Kraken Futures mark. If the live feed is stale or unavailable, tests and new paper orders are paused.</p><div className="tt-order-note">{liveMarket ? `Current verified ${currentSymbol} mark: $${price(currentMarket?.markPrice)}` : "Waiting for a verified live quote."}</div></div>
         </section>
       </div>
       {data?.account?.mode !== "paper" && data?.account && <div className="tt-error"><ShieldAlert size={13} /> Unexpected account mode. Trading controls remain explicitly simulated.</div>}
@@ -307,7 +318,7 @@ function BotDialog({ market, markPrice, marketReady, busy, onClose, onSubmit }: 
           <div className="tt-form-grid">
             <label className="tt-field">Strategy<select value={type} onChange={(event) => { const next = event.target.value as typeof type; setType(next); if (next === "grid") setEntryMode("price"); }}><option value="dca">DCA</option><option value="grid">Grid</option></select></label>
             <label className="tt-field">Side<select value={side} onChange={(event) => setSide(event.target.value as typeof side)}><option value="long">Long</option><option value="short">Short</option></select></label>
-            <label className="tt-field">Size (base)<input type="number" min="0.000001" step="any" required value={size} onChange={(event) => setSize(event.target.value)} /></label>
+            <label className="tt-field">Paper size (base-equivalent)<input type="number" min="0.000001" step="any" required value={size} onChange={(event) => setSize(event.target.value)} /></label>
             <label className="tt-field">Leverage<input type="number" min="1" max="100" required value={leverage} onChange={(event) => setLeverage(event.target.value)} /></label>
             {type === "dca" && <>
               <label className="tt-field">Entry condition<select value={entryMode} onChange={(event) => setEntryMode(event.target.value as typeof entryMode)}><option value="price">Price</option><option value="webhook">Webhook</option></select></label>

@@ -7,6 +7,10 @@ export type AdapterMarket = {
   fundingRate: number;
   dayChangePct: number;
   volume24h: number;
+  bestBid: number | null;
+  bestAsk: number | null;
+  bidSize: number | null;
+  askSize: number | null;
 };
 
 export type PaperFillRequest = {
@@ -34,42 +38,71 @@ export interface PerpetualExecutionAdapter {
   executeMarketOrder(request: PaperFillRequest): ExecutionFill;
 }
 
-export class HyperliquidAdapter implements PublicMarketDataAdapter, PerpetualExecutionAdapter {
-  readonly provider = "hyperliquid";
-  readonly mode = "live" as const;
+type KrakenTicker = {
+  symbol?: string;
+  pair?: string;
+  tag?: string;
+  markPrice?: number | string;
+  indexPrice?: number | string;
+  relativeFundingRate?: number | string;
+  volumeQuote?: number | string;
+  change24h?: number | string;
+  leverage?: number | string;
+  bid?: number | string;
+  ask?: number | string;
+  bidSize?: number | string;
+  askSize?: number | string;
+  suspended?: boolean;
+};
+
+export class KrakenFuturesAdapter implements PublicMarketDataAdapter {
+  readonly provider = "kraken";
 
   async fetchMarkets(): Promise<AdapterMarket[]> {
-    const response = await fetch("https://api.hyperliquid.xyz/info", {
-      method: "POST",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify({ type: "metaAndAssetCtxs" }),
-      signal: AbortSignal.timeout(4500),
+    const response = await fetch("https://futures.kraken.com/derivatives/api/v3/tickers", {
+      signal: AbortSignal.timeout(6500),
     });
-    if (!response.ok) throw new Error(`Hyperliquid market data returned ${response.status}`);
-    const payload = await response.json() as [
-      { universe?: Array<{ name: string; maxLeverage?: number }> },
-      Array<{ markPx?: string; oraclePx?: string; funding?: string; prevDayPx?: string; dayNtlVlm?: string }>,
-    ];
-    return (payload[0]?.universe ?? []).flatMap((market, index) => {
-      const context = payload[1]?.[index];
-      const markPrice = Number(context?.markPx ?? context?.oraclePx);
-      if (!market?.name || !context || !Number.isFinite(markPrice) || markPrice <= 0) return [];
-      const previous = Number(context.prevDayPx ?? 0);
+    if (!response.ok) throw new Error(`Kraken Futures market data returned ${response.status}`);
+    const payload = await response.json() as { result?: string; tickers?: KrakenTicker[] };
+    if (payload.result !== "success" || !Array.isArray(payload.tickers)) {
+      throw new Error("Kraken Futures returned an invalid ticker response");
+    }
+    return payload.tickers.flatMap((ticker) => {
+      if (ticker.tag !== "perpetual" || ticker.suspended || !ticker.symbol || !ticker.pair) return [];
+      const markPrice = Number(ticker.markPrice);
+      const indexPrice = Number(ticker.indexPrice);
+      // Kraken's absolute fundingRate is a contract-currency amount; use the
+      // venue's relative funding rate for the terminal's percentage display.
+      const fundingRate = ticker.relativeFundingRate == null ? 0 : Number(ticker.relativeFundingRate);
+      const volumeQuote = Number(ticker.volumeQuote);
+      const dayChangePct = Number(ticker.change24h);
+      const bid = Number(ticker.bid);
+      const ask = Number(ticker.ask);
+      const bidSize = Number(ticker.bidSize);
+      const askSize = Number(ticker.askSize);
+      if (
+        !/^[A-Z0-9_]{1,20}$/.test(ticker.symbol)
+        || !Number.isFinite(markPrice) || markPrice <= 0
+        || !Number.isFinite(indexPrice) || indexPrice <= 0
+        || !Number.isFinite(fundingRate)
+        || !Number.isFinite(volumeQuote) || volumeQuote < 0
+        || !Number.isFinite(dayChangePct)
+      ) return [];
       return [{
-        symbol: market.name.toUpperCase(),
-        name: market.name,
-        maxLeverage: Number(market.maxLeverage) || 1,
+        symbol: ticker.symbol,
+        name: ticker.pair,
+        maxLeverage: Number.parseFloat(String(ticker.leverage ?? "")) || 1,
         markPrice,
-        indexPrice: Number(context.oraclePx) || markPrice,
-        fundingRate: Number(context.funding) || 0,
-        dayChangePct: Number.isFinite(previous) && previous > 0 ? ((markPrice - previous) / previous) * 100 : 0,
-        volume24h: Number(context.dayNtlVlm) || 0,
+        indexPrice,
+        fundingRate,
+        dayChangePct,
+        volume24h: volumeQuote,
+        bestBid: Number.isFinite(bid) && bid > 0 ? bid : null,
+        bestAsk: Number.isFinite(ask) && ask > 0 ? ask : null,
+        bidSize: Number.isFinite(bidSize) && bidSize >= 0 ? bidSize : null,
+        askSize: Number.isFinite(askSize) && askSize >= 0 ? askSize : null,
       }];
     });
-  }
-
-  executeMarketOrder(_request: PaperFillRequest): ExecutionFill {
-    throw new Error("Hyperliquid live execution is not configured. The terminal remains paper-only.");
   }
 }
 
@@ -83,5 +116,5 @@ export class PaperExecutionAdapter implements PerpetualExecutionAdapter {
   }
 }
 
-export const hyperliquidAdapter = new HyperliquidAdapter();
+export const krakenFuturesAdapter = new KrakenFuturesAdapter();
 export const paperExecutionAdapter = new PaperExecutionAdapter();

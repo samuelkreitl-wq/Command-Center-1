@@ -86,7 +86,7 @@ function parseOrder(value: unknown): CreateOrderInput {
   if (orderType === "trailing" && (trailingPercent === undefined || trailingPercent <= 0 || trailingPercent > 100)) throw new Error("Trailing distance must be between 0 and 100 percent");
   if (stopLossMode === "price" && (stopLossPrice === undefined || stopLossPrice <= 0)) throw new Error("Price-based stop loss needs a positive stopLossPrice");
   return {
-    market: requiredString(body, "market", { max: 20, pattern: /^[A-Z0-9]{1,20}$/ }),
+    market: requiredString(body, "market", { max: 20, pattern: /^[A-Z0-9_]{1,20}$/ }),
     side: enumValue(body, "side", ["long", "short"] as const),
     orderType,
     size: requiredNumber(body, "size", 0.00000001, 1e12),
@@ -124,7 +124,7 @@ function parseBot(value: unknown): CreateBotInput {
   const repeatOnClose = body.repeatOnClose;
   if (typeof repeatOnClose !== "boolean") throw new Error("repeatOnClose must be a boolean");
   return {
-    market: requiredString(body, "market", { max: 20, pattern: /^[A-Z0-9]{1,20}$/ }),
+    market: requiredString(body, "market", { max: 20, pattern: /^[A-Z0-9_]{1,20}$/ }),
     type,
     side: enumValue(body, "side", ["long", "short"] as const),
     size: requiredNumber(body, "size", 0.00000001, 1e12),
@@ -213,7 +213,7 @@ router.post("/trading/orders", async (request, response) => {
   try {
     const markets = await refreshMarkets();
     if (markets.freshness !== "live") {
-      response.status(503).json({ error: markets.error ?? "Live Hyperliquid quotes are unavailable; paper order was not placed" });
+      response.status(503).json({ error: markets.error ?? "Live Kraken Futures quotes are unavailable; paper order was not placed" });
       return;
     }
     response.status(201).json(createOrder(parseOrder(request.body)));
@@ -224,7 +224,7 @@ router.post("/trading/bots", async (request, response) => {
   try {
     const markets = await refreshMarkets();
     if (markets.freshness !== "live") {
-      response.status(503).json({ error: markets.error ?? "Live Hyperliquid quotes are unavailable; bot was not created" });
+      response.status(503).json({ error: markets.error ?? "Live Kraken Futures quotes are unavailable; bot was not created" });
       return;
     }
     response.status(201).json(createBot(parseBot(request.body)));

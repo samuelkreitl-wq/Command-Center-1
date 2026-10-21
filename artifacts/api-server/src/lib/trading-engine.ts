@@ -1,5 +1,5 @@
 import { randomBytes } from "node:crypto";
-import { hyperliquidAdapter, paperExecutionAdapter } from "./adapters";
+import { krakenFuturesAdapter, paperExecutionAdapter } from "./adapters";
 import { initializeTradingDatabase, tradingDb, tradingId, tradingNow } from "./trading-db";
 
 type SqlValue = string | number | bigint | Buffer | null;
@@ -58,7 +58,11 @@ export type MarketRow = {
   fundingRate: number;
   dayChangePct: number;
   volume24h: number;
-  source: "hyperliquid";
+  bestBid: number | null;
+  bestAsk: number | null;
+  bidSize: number | null;
+  askSize: number | null;
+  source: "kraken";
   updatedAt: string;
   history: number[];
 };
@@ -97,10 +101,10 @@ export function createWebhook(owner: Owner, action: string, targetId: string | n
 
 function requireMarket(symbol: string) {
   const market = queryOne<{ symbol: string }>(
-    "SELECT symbol FROM trading_markets WHERE symbol = ? AND source = 'hyperliquid'",
+    "SELECT symbol FROM trading_markets WHERE symbol = ? AND source = 'kraken'",
     symbol,
   );
-  if (!market) throw new Error("No live Hyperliquid quote is available for this market");
+  if (!market) throw new Error("No live Kraken Futures quote is available for this market");
 }
 
 export function getMarketPrice(symbol: string) {
@@ -108,8 +112,8 @@ export function getMarketPrice(symbol: string) {
     "SELECT mark_price AS markPrice, source, updated_at AS updatedAt FROM trading_markets WHERE symbol = ?",
     symbol,
   );
-  if (!market || market.source !== "hyperliquid") throw new Error("No verified Hyperliquid market quote is available");
-  if (Date.now() - Date.parse(market.updatedAt) > 45_000) throw new Error("Hyperliquid market quote is stale; paper action was not executed");
+  if (!market || market.source !== "kraken") throw new Error("No verified Kraken Futures quote is available");
+  if (Date.now() - Date.parse(market.updatedAt) > 45_000) throw new Error("Kraken Futures market quote is stale; paper action was not executed");
   return market.markPrice;
 }
 
@@ -571,28 +575,33 @@ export async function refreshMarkets(): Promise<MarketRefreshResult> {
   initializeTradingDatabase();
   const previousPrices = new Map(
     queryAll<{ symbol: string; markPrice: number }>(
-      "SELECT symbol, mark_price AS markPrice FROM trading_markets WHERE source = 'hyperliquid'",
+      "SELECT symbol, mark_price AS markPrice FROM trading_markets WHERE source = 'kraken'",
     ).map((market) => [market.symbol, market.markPrice]),
   );
   let freshness: MarketFreshness = "unavailable";
   let error: string | undefined;
   try {
-    const markets = await hyperliquidAdapter.fetchMarkets();
-    if (!markets.length) throw new Error("Hyperliquid returned no live perpetual markets");
+    const markets = await krakenFuturesAdapter.fetchMarkets();
+    if (!markets.length) throw new Error("Kraken Futures returned no live perpetual markets");
     const timestamp = tradingNow();
     for (const market of markets) {
       run(
         `INSERT INTO trading_markets
-          (symbol, name, max_leverage, mark_price, index_price, funding_rate, day_change_pct, volume_24h, source, updated_at)
-          VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'hyperliquid', ?)
+          (symbol, name, max_leverage, mark_price, index_price, funding_rate, day_change_pct, volume_24h,
+            best_bid, best_ask, bid_size, ask_size, source, updated_at)
+          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'kraken', ?)
           ON CONFLICT(symbol) DO UPDATE SET name = excluded.name, max_leverage = excluded.max_leverage,
             mark_price = excluded.mark_price, index_price = excluded.index_price, funding_rate = excluded.funding_rate,
-            day_change_pct = excluded.day_change_pct, volume_24h = excluded.volume_24h, source = 'hyperliquid', updated_at = excluded.updated_at`,
+            day_change_pct = excluded.day_change_pct, volume_24h = excluded.volume_24h,
+            best_bid = excluded.best_bid, best_ask = excluded.best_ask,
+            bid_size = excluded.bid_size, ask_size = excluded.ask_size,
+            source = 'kraken', updated_at = excluded.updated_at`,
         market.symbol, market.name, market.maxLeverage, market.markPrice, market.indexPrice,
-        market.fundingRate, market.dayChangePct, market.volume24h, timestamp,
+        market.fundingRate, market.dayChangePct, market.volume24h,
+        market.bestBid, market.bestAsk, market.bidSize, market.askSize, timestamp,
       );
       run(
-        "INSERT INTO trading_market_ticks (id, market, price, source, created_at) VALUES (?, ?, ?, 'hyperliquid', ?)",
+        "INSERT INTO trading_market_ticks (id, market, price, source, created_at) VALUES (?, ?, ?, 'kraken', ?)",
         tradingId("tick"), market.symbol, market.markPrice, timestamp,
       );
     }
@@ -603,21 +612,23 @@ export async function refreshMarkets(): Promise<MarketRefreshResult> {
       WHERE id IN (
         SELECT id FROM (
           SELECT id, ROW_NUMBER() OVER (PARTITION BY market ORDER BY created_at DESC, id DESC) AS row_number
-          FROM trading_market_ticks WHERE source = 'hyperliquid'
+          FROM trading_market_ticks WHERE source = 'kraken'
         ) WHERE row_number > 120
       )
     `);
   } catch (cause) {
-    error = cause instanceof Error ? cause.message : "Hyperliquid live market data is unavailable";
+    error = cause instanceof Error ? cause.message : "Kraken Futures live market data is unavailable";
   }
 
   const markets = queryAll<{
     symbol: string; name: string; maxLeverage: number; markPrice: number; indexPrice: number; fundingRate: number;
-    dayChangePct: number; volume24h: number; updatedAt: string;
+    dayChangePct: number; volume24h: number; bestBid: number | null; bestAsk: number | null;
+    bidSize: number | null; askSize: number | null; updatedAt: string;
   }>(
     `SELECT symbol, name, max_leverage AS maxLeverage, mark_price AS markPrice, index_price AS indexPrice,
       funding_rate AS fundingRate, day_change_pct AS dayChangePct, volume_24h AS volume24h,
-      updated_at AS updatedAt FROM trading_markets WHERE source = 'hyperliquid'
+      best_bid AS bestBid, best_ask AS bestAsk, bid_size AS bidSize, ask_size AS askSize,
+      updated_at AS updatedAt FROM trading_markets WHERE source = 'kraken'
       ORDER BY volume_24h DESC, symbol LIMIT 500`,
   );
   if (freshness === "unavailable" && markets.length) freshness = "stale";
@@ -625,9 +636,9 @@ export async function refreshMarkets(): Promise<MarketRefreshResult> {
     markets: markets.map((market) => ({
       ...market,
       base: market.symbol,
-      source: "hyperliquid",
+      source: "kraken",
       history: queryAll<{ price: number }>(
-        "SELECT price FROM trading_market_ticks WHERE market = ? AND source = 'hyperliquid' ORDER BY created_at DESC, id DESC LIMIT 60",
+        "SELECT price FROM trading_market_ticks WHERE market = ? AND source = 'kraken' ORDER BY created_at DESC, id DESC LIMIT 60",
         market.symbol,
       ).reverse().map((tick) => tick.price),
     })),
@@ -638,7 +649,7 @@ export async function refreshMarkets(): Promise<MarketRefreshResult> {
 
 function processPriceRules(previousPrices?: Map<string, number>) {
   const marketRows = queryAll<{ symbol: string; markPrice: number }>(
-    "SELECT symbol, mark_price AS markPrice FROM trading_markets WHERE source = 'hyperliquid'",
+    "SELECT symbol, mark_price AS markPrice FROM trading_markets WHERE source = 'kraken'",
   );
   for (const market of marketRows) {
     const orders = queryAll<{

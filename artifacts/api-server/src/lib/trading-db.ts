@@ -20,6 +20,10 @@ export function initializeTradingDatabase() {
       funding_rate REAL NOT NULL DEFAULT 0,
       day_change_pct REAL NOT NULL DEFAULT 0,
       volume_24h REAL NOT NULL DEFAULT 0,
+      best_bid REAL,
+      best_ask REAL,
+      bid_size REAL,
+      ask_size REAL,
       source TEXT NOT NULL DEFAULT 'unavailable',
       updated_at TEXT NOT NULL
     );
@@ -183,6 +187,18 @@ export function initializeTradingDatabase() {
     );
     CREATE INDEX IF NOT EXISTS trading_market_ticks_market_idx ON trading_market_ticks(market, created_at);
   `);
+
+  const marketColumns = tradingDb.prepare("PRAGMA table_info(trading_markets)").all() as Array<{ name: string }>;
+  for (const [name, type] of [
+    ["best_bid", "REAL"],
+    ["best_ask", "REAL"],
+    ["bid_size", "REAL"],
+    ["ask_size", "REAL"],
+  ]) {
+    if (!marketColumns.some((column) => column.name === name)) {
+      tradingDb.exec(`ALTER TABLE trading_markets ADD COLUMN ${name} ${type}`);
+    }
+  }
 
   const legColumns = tradingDb.prepare("PRAGMA table_info(trading_bot_legs)").all() as Array<{ name: string }>;
   if (!legColumns.some((column) => column.name === "position_id")) {
