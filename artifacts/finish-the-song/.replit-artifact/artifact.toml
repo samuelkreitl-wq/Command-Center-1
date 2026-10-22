@@ -1,0 +1,28 @@
+kind = "web"
+previewPath = "/finish-the-song/"
+title = "Finish the Song"
+description = "A practical music-production workspace for building a reusable Ableton Live song template, tracking arrangement progress, handing stems between BandLab, Ableton and Logic, and opening clearly labeled manual links to music platforms."
+version = "1.0.0"
+id = "artifacts/finish-the-song"
+router = "path"
+
+[[services]]
+name = "web"
+paths = [ "/finish-the-song/" ]
+localPort = 23827
+
+[services.development]
+run = "pnpm --filter @workspace/finish-the-song run dev"
+
+[services.production]
+build = [ "pnpm", "--filter", "@workspace/finish-the-song", "run", "build" ]
+serve = "static"
+publicDir = "artifacts/finish-the-song/dist/public"
+
+[[services.production.rewrites]]
+from = "/*"
+to = "/index.html"
+
+[services.env]
+PORT = "23827"
+BASE_PATH = "/finish-the-song/"
