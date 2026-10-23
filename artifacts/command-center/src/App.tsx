@@ -27,6 +27,7 @@ import {
   LockKeyhole,
   Mail,
   Menu,
+  Music2,
   Network,
   Plus,
   Radio,
@@ -42,6 +43,7 @@ import {
   Zap,
 } from "lucide-react";
 import TradingTerminal from "./TradingTerminal";
+import FinishTheSongWorkspace from "./FinishTheSongWorkspace";
 
 type View =
   | "trading"
@@ -53,7 +55,8 @@ type View =
   | "activity"
   | "integrations"
   | "modules"
-  | "settings";
+  | "settings"
+  | "music";
 
 type Project = {
   id: string;
@@ -592,6 +595,8 @@ function App() {
         return <ModulesView onNavigate={navigate} />;
       case "settings":
         return <SettingsView onReset={resetWorkspace} onExport={exportWorkspace} />;
+      case "music":
+        return <FinishTheSongWorkspace />;
       default:
         return <OverviewView projects={projects} activity={activity} onNavigate={navigate} />;
     }
@@ -636,6 +641,10 @@ function App() {
               <span className="layer-count">{layer.count}</span>
             </button>
           ))}
+          <div className="nav-label nav-label-lower">Fonzie / Creative Intelligence</div>
+          <button className={`nav-item ${view === "music" ? "active" : ""}`} onClick={() => navigate("music")} data-testid="nav-music">
+            <Music2 size={17} /><span>Music</span>
+          </button>
         </div>
 
         <div className="sidebar-footer">
@@ -648,7 +657,7 @@ function App() {
       <main className="main">
         <header className="topbar">
           <button className="mobile-menu" onClick={() => setSidebarOpen(true)} aria-label="Open navigation"><Menu size={20} /></button>
-          <div className="breadcrumbs"><span>Command Center</span><ChevronRight size={14} /><strong>{navItems.concat(utilityItems).find((item) => item.id === view)?.label ?? "Overview"}</strong></div>
+          <div className="breadcrumbs"><span>Command Center</span><ChevronRight size={14} /><strong>{view === "music" ? "Music workspace" : navItems.concat(utilityItems).find((item) => item.id === view)?.label ?? "Overview"}</strong></div>
           <div className="topbar-actions">
             <button className="top-search" onClick={() => setShowCommandPalette(true)}><Search size={16} /><span>Search workspace</span><kbd>⌘ K</kbd></button>
             <button className="icon-button" onClick={() => { setNotice("Everything is already local and up to date"); window.setTimeout(() => setNotice(""), 2800); }} aria-label="Refresh local workspace"><RefreshCw size={17} /></button>
