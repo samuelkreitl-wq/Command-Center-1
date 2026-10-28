@@ -1,1 +1,2 @@
 - [API contract compatibility](api-contract-compatibility.md) — avoid generated Zod 4 integer helpers while the workspace runtime remains Zod 3.
+- [Fractal S3 architecture](fractal-s3-architecture.md) — keep memory/logging foundational and never retire source projects before audit and mapping.

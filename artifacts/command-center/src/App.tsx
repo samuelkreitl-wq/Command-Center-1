@@ -11,6 +11,8 @@ import NotFound from '@/pages/not-found';
 import Landing from '@/pages/landing';
 import CommandCenterPage from '@/pages/command-center';
 import ModulePage from '@/pages/module-page';
+import ArchitecturePage from '@/pages/architecture';
+import ConsolidationPage from '@/pages/consolidation';
 import {
   Route,
   Redirect,
@@ -75,6 +77,14 @@ function ModuleRoute() {
   return <ProtectedRoute><AppShell><ModulePage /></AppShell></ProtectedRoute>;
 }
 
+function ArchitectureRoute() {
+  return <ProtectedRoute><AppShell><ArchitecturePage /></AppShell></ProtectedRoute>;
+}
+
+function ConsolidationRoute() {
+  return <ProtectedRoute><AppShell><ConsolidationPage /></AppShell></ProtectedRoute>;
+}
+
 function Router() {
   return (
     // Keep a shared shell (sidebar, navbar) outside the boundary so it
@@ -85,6 +95,8 @@ function Router() {
         <Route path="/sign-in/*?" component={() => <div className="clerk-page"><SignIn routing="path" path={`${basePath}/sign-in`} signUpUrl={`${basePath}/sign-up`} /></div>} />
         <Route path="/sign-up/*?" component={() => <div className="clerk-page"><SignUp routing="path" path={`${basePath}/sign-up`} signInUrl={`${basePath}/sign-in`} /></div>} />
         <Route path="/command-center" component={CommandCenterRoute} />
+        <Route path="/architecture" component={ArchitectureRoute} />
+        <Route path="/consolidation" component={ConsolidationRoute} />
         <Route path="/:module" component={ModuleRoute} />
         <Route component={NotFound} />
       </Switch>

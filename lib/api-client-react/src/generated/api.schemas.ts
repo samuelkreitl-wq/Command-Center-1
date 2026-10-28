@@ -93,6 +93,102 @@ export interface AssistantMessage {
   createdAt: string;
 }
 
+export type ConsolidationSourceType = typeof ConsolidationSourceType[keyof typeof ConsolidationSourceType];
+
+
+export const ConsolidationSourceType = {
+  workspace: 'workspace',
+  github: 'github',
+} as const;
+
+export type ConsolidationAuditStatus = typeof ConsolidationAuditStatus[keyof typeof ConsolidationAuditStatus];
+
+
+export const ConsolidationAuditStatus = {
+  discovered: 'discovered',
+  auditing: 'auditing',
+  mapped: 'mapped',
+  parked: 'parked',
+} as const;
+
+export interface ConsolidationSource {
+  id: number;
+  sourceType: ConsolidationSourceType;
+  externalId: string;
+  name: string;
+  /** @nullable */
+  description: string | null;
+  /** @nullable */
+  url: string | null;
+  /** @nullable */
+  defaultBranch: string | null;
+  isPrivate: boolean;
+  isArchived: boolean;
+  auditStatus: ConsolidationAuditStatus;
+  /** @nullable */
+  targetArea: string | null;
+  /** @nullable */
+  auditNotes: string | null;
+  lastSeenAt: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface ConsolidationSourceUpdate {
+  auditStatus?: ConsolidationAuditStatus;
+  /** @maxLength 120 */
+  targetArea?: string;
+  /** @maxLength 4000 */
+  auditNotes?: string;
+}
+
+export interface MemoryRecord {
+  id: number;
+  subject: string;
+  content: string;
+  domain: string;
+  /** @nullable */
+  sourceReference: string | null;
+  createdAt: string;
+}
+
+export interface MemoryRecordInput {
+  /**
+     * @minLength 1
+     * @maxLength 180
+     */
+  subject: string;
+  /**
+     * @minLength 1
+     * @maxLength 10000
+     */
+  content: string;
+  /**
+     * @minLength 1
+     * @maxLength 80
+     */
+  domain?: string;
+  /** @maxLength 1000 */
+  sourceReference?: string;
+}
+
+/**
+ * @nullable
+ */
+export type ActivityEventDetails = { [key: string]: unknown } | null;
+
+export interface ActivityEvent {
+  id: number;
+  eventType: string;
+  entityType: string;
+  /** @nullable */
+  entityId: string | null;
+  summary: string;
+  /** @nullable */
+  details: ActivityEventDetails;
+  createdAt: string;
+}
+
 export type ModuleQueryParameter = Module;
 
 export type ListItemsParams = {

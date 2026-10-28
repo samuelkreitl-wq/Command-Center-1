@@ -1,7 +1,7 @@
 import { useState, type ReactNode } from 'react';
 import { Link, useLocation } from 'wouter';
 import { useClerk, useUser } from '@clerk/react';
-import { Activity, ArrowUpRight, Command, Menu, Plus, Search, X } from 'lucide-react';
+import { Activity, ArrowUpRight, Command, Menu, Plus, Search, X, Network, Archive } from 'lucide-react';
 import { getHealthCheckQueryKey, useHealthCheck } from '@workspace/api-client-react';
 import { MODULES } from '@/lib/command-data';
 
@@ -57,6 +57,15 @@ export function AppShell({ children }: { children: ReactNode }) {
               </Link>
             );
           })}
+        </nav>
+        <div className="sidebar-label sidebar-label-tools">System maps</div>
+        <nav className="sidebar-nav" aria-label="System maps">
+          <Link href="/architecture" className={`sidebar-link ${location === '/architecture' ? 'is-active' : ''}`} data-testid="link-architecture" onClick={() => setMobileOpen(false)}>
+            <span className="nav-glyph"><Network size={15} /></span><span>Architecture</span>{location === '/architecture' && <span className="active-pip" />}
+          </Link>
+          <Link href="/consolidation" className={`sidebar-link ${location === '/consolidation' ? 'is-active' : ''}`} data-testid="link-consolidation" onClick={() => setMobileOpen(false)}>
+            <span className="nav-glyph"><Archive size={15} /></span><span>Consolidation</span>{location === '/consolidation' && <span className="active-pip" />}
+          </Link>
         </nav>
 
         <div className="sidebar-bottom">

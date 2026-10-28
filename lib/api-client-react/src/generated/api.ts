@@ -20,11 +20,16 @@ import type {
 } from '@tanstack/react-query';
 
 import type {
+  ActivityEvent,
   AssistantMessage,
   AssistantMessageInput,
+  ConsolidationSource,
+  ConsolidationSourceUpdate,
   DashboardSummary,
   HealthStatus,
   ListItemsParams,
+  MemoryRecord,
+  MemoryRecordInput,
   WorkspaceItem,
   WorkspaceItemInput,
   WorkspaceItemUpdate
@@ -579,4 +584,520 @@ export const useCreateAssistantMessage = <TError = ErrorType<unknown>,
       > => {
       return useMutation(getCreateAssistantMessageMutationOptions(options));
     }
+
+export const getListConsolidationSourcesUrl = () => {
+
+
+
+
+  return `/api/consolidation/sources`
+}
+
+/**
+ * @summary List discovered workspace and GitHub sources
+ */
+export const listConsolidationSources = async ( options?: Parameters<typeof customFetch>[1]): Promise<ConsolidationSource[]> => {
+
+  return customFetch<ConsolidationSource[]>(getListConsolidationSourcesUrl(),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getListConsolidationSourcesQueryKey = () => {
+    return [
+    `/api/consolidation/sources`
+    ] as const;
+    }
+
+
+export const getListConsolidationSourcesQueryOptions = <TData = Awaited<ReturnType<typeof listConsolidationSources>>, TError = ErrorType<unknown>>( options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof listConsolidationSources>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getListConsolidationSourcesQueryKey();
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof listConsolidationSources>>> = ({ signal }) => listConsolidationSources({ signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof listConsolidationSources>>, TError, TData> & { queryKey: QueryKey }
+}
+
+export type ListConsolidationSourcesQueryResult = NonNullable<Awaited<ReturnType<typeof listConsolidationSources>>>
+export type ListConsolidationSourcesQueryError = ErrorType<unknown>
+
+
+/**
+ * @summary List discovered workspace and GitHub sources
+ */
+
+export function useListConsolidationSources<TData = Awaited<ReturnType<typeof listConsolidationSources>>, TError = ErrorType<unknown>>(
+  options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof listConsolidationSources>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+
+ ):  UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+
+  const queryOptions = getListConsolidationSourcesQueryOptions(options)
+
+  const query = useQuery(queryOptions) as  UseQueryResult<TData, TError> & { queryKey: QueryKey };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getDiscoverWorkspaceSourcesUrl = () => {
+
+
+
+
+  return `/api/consolidation/discover/workspace`
+}
+
+/**
+ * @summary Discover workspace projects without changing them
+ */
+export const discoverWorkspaceSources = async ( options?: Parameters<typeof customFetch>[1]): Promise<ConsolidationSource[]> => {
+
+  return customFetch<ConsolidationSource[]>(getDiscoverWorkspaceSourcesUrl(),
+  {
+    ...options,
+    method: 'POST'
+
+
+  }
+);}
+
+
+
+
+
+export const getDiscoverWorkspaceSourcesMutationOptions = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof discoverWorkspaceSources>>, TError,void, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof discoverWorkspaceSources>>, TError,void, TContext> => {
+
+const mutationKey = ['discoverWorkspaceSources'];
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof discoverWorkspaceSources>>, void> = () => {
+
+
+          return  discoverWorkspaceSources(requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type DiscoverWorkspaceSourcesMutationResult = NonNullable<Awaited<ReturnType<typeof discoverWorkspaceSources>>>
+
+    export type DiscoverWorkspaceSourcesMutationError = ErrorType<unknown>
+
+    /**
+ * @summary Discover workspace projects without changing them
+ */
+export const useDiscoverWorkspaceSources = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof discoverWorkspaceSources>>, TError,void, TContext>, request?: SecondParameter<typeof customFetch>}
+ ): UseMutationResult<
+        Awaited<ReturnType<typeof discoverWorkspaceSources>>,
+        TError,
+        void,
+        TContext
+      > => {
+      return useMutation(getDiscoverWorkspaceSourcesMutationOptions(options));
+    }
+
+export const getDiscoverGitHubSourcesUrl = () => {
+
+
+
+
+  return `/api/consolidation/discover/github`
+}
+
+/**
+ * @summary Discover accessible GitHub repositories without writing to them
+ */
+export const discoverGitHubSources = async ( options?: Parameters<typeof customFetch>[1]): Promise<ConsolidationSource[]> => {
+
+  return customFetch<ConsolidationSource[]>(getDiscoverGitHubSourcesUrl(),
+  {
+    ...options,
+    method: 'POST'
+
+
+  }
+);}
+
+
+
+
+
+export const getDiscoverGitHubSourcesMutationOptions = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof discoverGitHubSources>>, TError,void, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof discoverGitHubSources>>, TError,void, TContext> => {
+
+const mutationKey = ['discoverGitHubSources'];
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof discoverGitHubSources>>, void> = () => {
+
+
+          return  discoverGitHubSources(requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type DiscoverGitHubSourcesMutationResult = NonNullable<Awaited<ReturnType<typeof discoverGitHubSources>>>
+
+    export type DiscoverGitHubSourcesMutationError = ErrorType<void>
+
+    /**
+ * @summary Discover accessible GitHub repositories without writing to them
+ */
+export const useDiscoverGitHubSources = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof discoverGitHubSources>>, TError,void, TContext>, request?: SecondParameter<typeof customFetch>}
+ ): UseMutationResult<
+        Awaited<ReturnType<typeof discoverGitHubSources>>,
+        TError,
+        void,
+        TContext
+      > => {
+      return useMutation(getDiscoverGitHubSourcesMutationOptions(options));
+    }
+
+export const getUpdateConsolidationSourceUrl = (id: number,) => {
+
+
+
+
+  return `/api/consolidation/sources/${id}`
+}
+
+/**
+ * @summary Update audit notes and destination mapping for a source
+ */
+export const updateConsolidationSource = async (id: number,
+    consolidationSourceUpdate: ConsolidationSourceUpdate, options?: Parameters<typeof customFetch>[1]): Promise<ConsolidationSource> => {
+
+  return customFetch<ConsolidationSource>(getUpdateConsolidationSourceUrl(id),
+  {
+    ...options,
+    method: 'PATCH',
+    headers: { 'Content-Type': 'application/json', ...options?.headers },
+    body: JSON.stringify(consolidationSourceUpdate)
+  }
+);}
+
+
+
+
+
+export const getUpdateConsolidationSourceMutationOptions = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof updateConsolidationSource>>, TError,{id: number;data: BodyType<ConsolidationSourceUpdate>}, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof updateConsolidationSource>>, TError,{id: number;data: BodyType<ConsolidationSourceUpdate>}, TContext> => {
+
+const mutationKey = ['updateConsolidationSource'];
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof updateConsolidationSource>>, {id: number;data: BodyType<ConsolidationSourceUpdate>}> = (props) => {
+          const {id,data} = props ?? {};
+
+          return  updateConsolidationSource(id,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type UpdateConsolidationSourceMutationResult = NonNullable<Awaited<ReturnType<typeof updateConsolidationSource>>>
+    export type UpdateConsolidationSourceMutationBody = BodyType<ConsolidationSourceUpdate>
+    export type UpdateConsolidationSourceMutationError = ErrorType<void>
+
+    /**
+ * @summary Update audit notes and destination mapping for a source
+ */
+export const useUpdateConsolidationSource = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof updateConsolidationSource>>, TError,{id: number;data: BodyType<ConsolidationSourceUpdate>}, TContext>, request?: SecondParameter<typeof customFetch>}
+ ): UseMutationResult<
+        Awaited<ReturnType<typeof updateConsolidationSource>>,
+        TError,
+        {id: number;data: BodyType<ConsolidationSourceUpdate>},
+        TContext
+      > => {
+      return useMutation(getUpdateConsolidationSourceMutationOptions(options));
+    }
+
+export const getListMemoryRecordsUrl = () => {
+
+
+
+
+  return `/api/memory/records`
+}
+
+/**
+ * @summary Retrieve user-owned long-term memory records
+ */
+export const listMemoryRecords = async ( options?: Parameters<typeof customFetch>[1]): Promise<MemoryRecord[]> => {
+
+  return customFetch<MemoryRecord[]>(getListMemoryRecordsUrl(),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getListMemoryRecordsQueryKey = () => {
+    return [
+    `/api/memory/records`
+    ] as const;
+    }
+
+
+export const getListMemoryRecordsQueryOptions = <TData = Awaited<ReturnType<typeof listMemoryRecords>>, TError = ErrorType<unknown>>( options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof listMemoryRecords>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getListMemoryRecordsQueryKey();
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof listMemoryRecords>>> = ({ signal }) => listMemoryRecords({ signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof listMemoryRecords>>, TError, TData> & { queryKey: QueryKey }
+}
+
+export type ListMemoryRecordsQueryResult = NonNullable<Awaited<ReturnType<typeof listMemoryRecords>>>
+export type ListMemoryRecordsQueryError = ErrorType<unknown>
+
+
+/**
+ * @summary Retrieve user-owned long-term memory records
+ */
+
+export function useListMemoryRecords<TData = Awaited<ReturnType<typeof listMemoryRecords>>, TError = ErrorType<unknown>>(
+  options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof listMemoryRecords>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+
+ ):  UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+
+  const queryOptions = getListMemoryRecordsQueryOptions(options)
+
+  const query = useQuery(queryOptions) as  UseQueryResult<TData, TError> & { queryKey: QueryKey };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getCreateMemoryRecordUrl = () => {
+
+
+
+
+  return `/api/memory/records`
+}
+
+/**
+ * @summary Capture a durable memory record
+ */
+export const createMemoryRecord = async (memoryRecordInput: MemoryRecordInput, options?: Parameters<typeof customFetch>[1]): Promise<MemoryRecord> => {
+
+  return customFetch<MemoryRecord>(getCreateMemoryRecordUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...options?.headers },
+    body: JSON.stringify(memoryRecordInput)
+  }
+);}
+
+
+
+
+
+export const getCreateMemoryRecordMutationOptions = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof createMemoryRecord>>, TError,{data: BodyType<MemoryRecordInput>}, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof createMemoryRecord>>, TError,{data: BodyType<MemoryRecordInput>}, TContext> => {
+
+const mutationKey = ['createMemoryRecord'];
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof createMemoryRecord>>, {data: BodyType<MemoryRecordInput>}> = (props) => {
+          const {data} = props ?? {};
+
+          return  createMemoryRecord(data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type CreateMemoryRecordMutationResult = NonNullable<Awaited<ReturnType<typeof createMemoryRecord>>>
+    export type CreateMemoryRecordMutationBody = BodyType<MemoryRecordInput>
+    export type CreateMemoryRecordMutationError = ErrorType<unknown>
+
+    /**
+ * @summary Capture a durable memory record
+ */
+export const useCreateMemoryRecord = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof createMemoryRecord>>, TError,{data: BodyType<MemoryRecordInput>}, TContext>, request?: SecondParameter<typeof customFetch>}
+ ): UseMutationResult<
+        Awaited<ReturnType<typeof createMemoryRecord>>,
+        TError,
+        {data: BodyType<MemoryRecordInput>},
+        TContext
+      > => {
+      return useMutation(getCreateMemoryRecordMutationOptions(options));
+    }
+
+export const getListActivityEventsUrl = () => {
+
+
+
+
+  return `/api/activity/events`
+}
+
+/**
+ * @summary Read the append-only activity ledger
+ */
+export const listActivityEvents = async ( options?: Parameters<typeof customFetch>[1]): Promise<ActivityEvent[]> => {
+
+  return customFetch<ActivityEvent[]>(getListActivityEventsUrl(),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getListActivityEventsQueryKey = () => {
+    return [
+    `/api/activity/events`
+    ] as const;
+    }
+
+
+export const getListActivityEventsQueryOptions = <TData = Awaited<ReturnType<typeof listActivityEvents>>, TError = ErrorType<unknown>>( options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof listActivityEvents>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getListActivityEventsQueryKey();
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof listActivityEvents>>> = ({ signal }) => listActivityEvents({ signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof listActivityEvents>>, TError, TData> & { queryKey: QueryKey }
+}
+
+export type ListActivityEventsQueryResult = NonNullable<Awaited<ReturnType<typeof listActivityEvents>>>
+export type ListActivityEventsQueryError = ErrorType<unknown>
+
+
+/**
+ * @summary Read the append-only activity ledger
+ */
+
+export function useListActivityEvents<TData = Awaited<ReturnType<typeof listActivityEvents>>, TError = ErrorType<unknown>>(
+  options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof listActivityEvents>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+
+ ):  UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+
+  const queryOptions = getListActivityEventsQueryOptions(options)
+
+  const query = useQuery(queryOptions) as  UseQueryResult<TData, TError> & { queryKey: QueryKey };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
 

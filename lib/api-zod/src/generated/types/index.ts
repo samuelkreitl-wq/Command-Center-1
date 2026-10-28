@@ -6,12 +6,20 @@
  * OpenAPI spec version: 0.1.0
  */
 
+export * from './activityEvent';
+export * from './activityEventDetails';
 export * from './assistantMessage';
 export * from './assistantMessageInput';
+export * from './consolidationAuditStatus';
+export * from './consolidationSource';
+export * from './consolidationSourceType';
+export * from './consolidationSourceUpdate';
 export * from './dashboardSummary';
 export * from './healthStatus';
 export * from './itemStatus';
 export * from './listItemsParams';
+export * from './memoryRecord';
+export * from './memoryRecordInput';
 export * from './module';
 export * from './moduleCount';
 export * from './moduleQueryParameter';

@@ -1,6 +1,11 @@
 import { Router, type IRouter } from "express";
 import { and, desc, eq } from "drizzle-orm";
-import { db, workspaceItemsTable, assistantMessagesTable } from "@workspace/db";
+import {
+  activityEventsTable,
+  db,
+  workspaceItemsTable,
+  assistantMessagesTable,
+} from "@workspace/db";
 import {
   CreateAssistantMessageBody,
   CreateAssistantMessageResponse,
@@ -134,14 +139,25 @@ router.post("/items", async (req, res): Promise<void> => {
     res.status(400).json({ error: parsed.error.message });
     return;
   }
-  const [item] = await db
-    .insert(workspaceItemsTable)
-    .values({
-      ...parsed.data,
+  const [item] = await db.transaction(async (tx) => {
+    const [created] = await tx
+      .insert(workspaceItemsTable)
+      .values({
+        ...parsed.data,
+        userId: req.userId!,
+        value: parsed.data.value == null ? null : String(parsed.data.value),
+      })
+      .returning();
+    await tx.insert(activityEventsTable).values({
       userId: req.userId!,
-      value: parsed.data.value == null ? null : String(parsed.data.value),
-    })
-    .returning();
+      eventType: "workspace-item.created",
+      entityType: "workspace-item",
+      entityId: String(created.id),
+      summary: `Created ${created.module} item: ${created.title}`,
+      details: { module: created.module, status: created.status },
+    });
+    return [created];
+  });
   res.status(201).json(CreateItemResponse.parse(publicItem(item)));
 });
 
@@ -157,16 +173,29 @@ router.patch("/items/:id", async (req, res): Promise<void> => {
     value: parsed.data.value == null ? undefined : String(parsed.data.value),
     updatedAt: new Date(),
   };
-  const [item] = await db
-    .update(workspaceItemsTable)
-    .set(updateData)
-    .where(
-      and(
-        eq(workspaceItemsTable.id, params.data.id),
-        eq(workspaceItemsTable.userId, req.userId!),
-      ),
-    )
-    .returning();
+  const [item] = await db.transaction(async (tx) => {
+    const [updated] = await tx
+      .update(workspaceItemsTable)
+      .set(updateData)
+      .where(
+        and(
+          eq(workspaceItemsTable.id, params.data.id),
+          eq(workspaceItemsTable.userId, req.userId!),
+        ),
+      )
+      .returning();
+    if (updated) {
+      await tx.insert(activityEventsTable).values({
+        userId: req.userId!,
+        eventType: "workspace-item.updated",
+        entityType: "workspace-item",
+        entityId: String(updated.id),
+        summary: `Updated ${updated.module} item: ${updated.title}`,
+        details: { module: updated.module, status: updated.status },
+      });
+    }
+    return [updated];
+  });
   if (!item) {
     res.status(404).json({ error: "Item not found" });
     return;
@@ -180,15 +209,27 @@ router.delete("/items/:id", async (req, res): Promise<void> => {
     res.status(400).json({ error: params.error.message });
     return;
   }
-  const deleted = await db
-    .delete(workspaceItemsTable)
-    .where(
-      and(
-        eq(workspaceItemsTable.id, params.data.id),
-        eq(workspaceItemsTable.userId, req.userId!),
-      ),
-    )
-    .returning({ id: workspaceItemsTable.id });
+  const deleted = await db.transaction(async (tx) => {
+    const rows = await tx
+      .delete(workspaceItemsTable)
+      .where(
+        and(
+          eq(workspaceItemsTable.id, params.data.id),
+          eq(workspaceItemsTable.userId, req.userId!),
+        ),
+      )
+      .returning({ id: workspaceItemsTable.id });
+    if (rows[0]) {
+      await tx.insert(activityEventsTable).values({
+        userId: req.userId!,
+        eventType: "workspace-item.deleted",
+        entityType: "workspace-item",
+        entityId: String(rows[0].id),
+        summary: `Deleted workspace item ${rows[0].id}`,
+      });
+    }
+    return rows;
+  });
   if (deleted.length === 0) {
     res.status(404).json({ error: "Item not found" });
     return;
@@ -204,10 +245,20 @@ router.post("/assistant/messages", async (req, res): Promise<void> => {
   }
   const response =
     "Captured in your Command Center. Connect an AI provider to turn this into an executed task.";
-  const [message] = await db
-    .insert(assistantMessagesTable)
-    .values({ userId: req.userId!, content: parsed.data.content, response })
-    .returning();
+  const [message] = await db.transaction(async (tx) => {
+    const [saved] = await tx
+      .insert(assistantMessagesTable)
+      .values({ userId: req.userId!, content: parsed.data.content, response })
+      .returning();
+    await tx.insert(activityEventsTable).values({
+      userId: req.userId!,
+      eventType: "assistant.message-captured",
+      entityType: "assistant-message",
+      entityId: String(saved.id),
+      summary: "Captured assistant message",
+    });
+    return [saved];
+  });
   res.status(201).json(
     CreateAssistantMessageResponse.parse({
       id: message.id,

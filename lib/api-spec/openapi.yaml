@@ -116,9 +116,126 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/AssistantMessage"
+  /consolidation/sources:
+    get:
+      operationId: listConsolidationSources
+      tags: [consolidation]
+      summary: List discovered workspace and GitHub sources
+      responses:
+        "200":
+          description: Sources available for safe audit and mapping
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/ConsolidationSource"
+  /consolidation/discover/workspace:
+    post:
+      operationId: discoverWorkspaceSources
+      tags: [consolidation]
+      summary: Discover workspace projects without changing them
+      responses:
+        "200":
+          description: Refreshed workspace source inventory
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/ConsolidationSource"
+  /consolidation/discover/github:
+    post:
+      operationId: discoverGitHubSources
+      tags: [consolidation]
+      summary: Discover accessible GitHub repositories without writing to them
+      responses:
+        "200":
+          description: Refreshed GitHub source inventory
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/ConsolidationSource"
+        "424":
+          description: GitHub connection is not available to this server
+  /consolidation/sources/{id}:
+    patch:
+      operationId: updateConsolidationSource
+      tags: [consolidation]
+      summary: Update audit notes and destination mapping for a source
+      parameters:
+        - $ref: "#/components/parameters/SourceId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ConsolidationSourceUpdate"
+      responses:
+        "200":
+          description: Updated source review state
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ConsolidationSource"
+        "404":
+          description: Source not found
+  /memory/records:
+    get:
+      operationId: listMemoryRecords
+      tags: [memory]
+      summary: Retrieve user-owned long-term memory records
+      responses:
+        "200":
+          description: Recent memory records
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/MemoryRecord"
+    post:
+      operationId: createMemoryRecord
+      tags: [memory]
+      summary: Capture a durable memory record
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/MemoryRecordInput"
+      responses:
+        "201":
+          description: Saved memory record
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MemoryRecord"
+  /activity/events:
+    get:
+      operationId: listActivityEvents
+      tags: [activity]
+      summary: Read the append-only activity ledger
+      responses:
+        "200":
+          description: Recent activity events
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/ActivityEvent"
 components:
   parameters:
     ItemId:
+      name: id
+      in: path
+      required: true
+      schema:
+        type: number
+    SourceId:
       name: id
       in: path
       required: true
@@ -216,3 +333,63 @@ components:
         response: { type: string }
         createdAt: { type: string, format: date-time }
       required: [id, content, response, createdAt]
+    ConsolidationSourceType:
+      type: string
+      enum: [workspace, github]
+    ConsolidationAuditStatus:
+      type: string
+      enum: [discovered, auditing, mapped, parked]
+    ConsolidationSource:
+      type: object
+      properties:
+        id: { type: number }
+        sourceType: { $ref: "#/components/schemas/ConsolidationSourceType" }
+        externalId: { type: string }
+        name: { type: string }
+        description: { type: ["string", "null"] }
+        url: { type: ["string", "null"] }
+        defaultBranch: { type: ["string", "null"] }
+        isPrivate: { type: boolean }
+        isArchived: { type: boolean }
+        auditStatus: { $ref: "#/components/schemas/ConsolidationAuditStatus" }
+        targetArea: { type: ["string", "null"] }
+        auditNotes: { type: ["string", "null"] }
+        lastSeenAt: { type: string, format: date-time }
+        createdAt: { type: string, format: date-time }
+        updatedAt: { type: string, format: date-time }
+      required: [id, sourceType, externalId, name, description, url, defaultBranch, isPrivate, isArchived, auditStatus, targetArea, auditNotes, lastSeenAt, createdAt, updatedAt]
+    ConsolidationSourceUpdate:
+      type: object
+      properties:
+        auditStatus: { $ref: "#/components/schemas/ConsolidationAuditStatus" }
+        targetArea: { type: string, maxLength: 120 }
+        auditNotes: { type: string, maxLength: 4000 }
+    MemoryRecord:
+      type: object
+      properties:
+        id: { type: number }
+        subject: { type: string }
+        content: { type: string }
+        domain: { type: string }
+        sourceReference: { type: ["string", "null"] }
+        createdAt: { type: string, format: date-time }
+      required: [id, subject, content, domain, sourceReference, createdAt]
+    MemoryRecordInput:
+      type: object
+      properties:
+        subject: { type: string, minLength: 1, maxLength: 180 }
+        content: { type: string, minLength: 1, maxLength: 10000 }
+        domain: { type: string, minLength: 1, maxLength: 80 }
+        sourceReference: { type: string, maxLength: 1000 }
+      required: [subject, content]
+    ActivityEvent:
+      type: object
+      properties:
+        id: { type: number }
+        eventType: { type: string }
+        entityType: { type: string }
+        entityId: { type: ["string", "null"] }
+        summary: { type: string }
+        details: { type: ["object", "null"], additionalProperties: true }
+        createdAt: { type: string, format: date-time }
+      required: [id, eventType, entityType, entityId, summary, details, createdAt]

@@ -144,3 +144,169 @@ export const CreateAssistantMessageResponse = zod.object({
 })
 
 
+/**
+ * @summary List discovered workspace and GitHub sources
+ */
+export const ListConsolidationSourcesResponseItem = zod.object({
+  "id": zod.number(),
+  "sourceType": zod.enum(['workspace', 'github']),
+  "externalId": zod.string(),
+  "name": zod.string(),
+  "description": zod.string().nullable(),
+  "url": zod.string().nullable(),
+  "defaultBranch": zod.string().nullable(),
+  "isPrivate": zod.boolean(),
+  "isArchived": zod.boolean(),
+  "auditStatus": zod.enum(['discovered', 'auditing', 'mapped', 'parked']),
+  "targetArea": zod.string().nullable(),
+  "auditNotes": zod.string().nullable(),
+  "lastSeenAt": zod.coerce.date(),
+  "createdAt": zod.coerce.date(),
+  "updatedAt": zod.coerce.date()
+})
+export const ListConsolidationSourcesResponse = zod.array(ListConsolidationSourcesResponseItem)
+
+
+/**
+ * @summary Discover workspace projects without changing them
+ */
+export const DiscoverWorkspaceSourcesResponseItem = zod.object({
+  "id": zod.number(),
+  "sourceType": zod.enum(['workspace', 'github']),
+  "externalId": zod.string(),
+  "name": zod.string(),
+  "description": zod.string().nullable(),
+  "url": zod.string().nullable(),
+  "defaultBranch": zod.string().nullable(),
+  "isPrivate": zod.boolean(),
+  "isArchived": zod.boolean(),
+  "auditStatus": zod.enum(['discovered', 'auditing', 'mapped', 'parked']),
+  "targetArea": zod.string().nullable(),
+  "auditNotes": zod.string().nullable(),
+  "lastSeenAt": zod.coerce.date(),
+  "createdAt": zod.coerce.date(),
+  "updatedAt": zod.coerce.date()
+})
+export const DiscoverWorkspaceSourcesResponse = zod.array(DiscoverWorkspaceSourcesResponseItem)
+
+
+/**
+ * @summary Discover accessible GitHub repositories without writing to them
+ */
+export const DiscoverGitHubSourcesResponseItem = zod.object({
+  "id": zod.number(),
+  "sourceType": zod.enum(['workspace', 'github']),
+  "externalId": zod.string(),
+  "name": zod.string(),
+  "description": zod.string().nullable(),
+  "url": zod.string().nullable(),
+  "defaultBranch": zod.string().nullable(),
+  "isPrivate": zod.boolean(),
+  "isArchived": zod.boolean(),
+  "auditStatus": zod.enum(['discovered', 'auditing', 'mapped', 'parked']),
+  "targetArea": zod.string().nullable(),
+  "auditNotes": zod.string().nullable(),
+  "lastSeenAt": zod.coerce.date(),
+  "createdAt": zod.coerce.date(),
+  "updatedAt": zod.coerce.date()
+})
+export const DiscoverGitHubSourcesResponse = zod.array(DiscoverGitHubSourcesResponseItem)
+
+
+/**
+ * @summary Update audit notes and destination mapping for a source
+ */
+export const UpdateConsolidationSourceParams = zod.object({
+  "id": zod.coerce.number()
+})
+
+export const updateConsolidationSourceBodyTargetAreaMax = 120;
+
+export const updateConsolidationSourceBodyAuditNotesMax = 4000;
+
+
+
+export const UpdateConsolidationSourceBody = zod.object({
+  "auditStatus": zod.enum(['discovered', 'auditing', 'mapped', 'parked']).optional(),
+  "targetArea": zod.string().max(updateConsolidationSourceBodyTargetAreaMax).optional(),
+  "auditNotes": zod.string().max(updateConsolidationSourceBodyAuditNotesMax).optional()
+})
+
+export const UpdateConsolidationSourceResponse = zod.object({
+  "id": zod.number(),
+  "sourceType": zod.enum(['workspace', 'github']),
+  "externalId": zod.string(),
+  "name": zod.string(),
+  "description": zod.string().nullable(),
+  "url": zod.string().nullable(),
+  "defaultBranch": zod.string().nullable(),
+  "isPrivate": zod.boolean(),
+  "isArchived": zod.boolean(),
+  "auditStatus": zod.enum(['discovered', 'auditing', 'mapped', 'parked']),
+  "targetArea": zod.string().nullable(),
+  "auditNotes": zod.string().nullable(),
+  "lastSeenAt": zod.coerce.date(),
+  "createdAt": zod.coerce.date(),
+  "updatedAt": zod.coerce.date()
+})
+
+
+/**
+ * @summary Retrieve user-owned long-term memory records
+ */
+export const ListMemoryRecordsResponseItem = zod.object({
+  "id": zod.number(),
+  "subject": zod.string(),
+  "content": zod.string(),
+  "domain": zod.string(),
+  "sourceReference": zod.string().nullable(),
+  "createdAt": zod.coerce.date()
+})
+export const ListMemoryRecordsResponse = zod.array(ListMemoryRecordsResponseItem)
+
+
+/**
+ * @summary Capture a durable memory record
+ */
+export const createMemoryRecordBodySubjectMax = 180;
+
+export const createMemoryRecordBodyContentMax = 10000;
+
+export const createMemoryRecordBodyDomainMax = 80;
+
+export const createMemoryRecordBodySourceReferenceMax = 1000;
+
+
+
+export const CreateMemoryRecordBody = zod.object({
+  "subject": zod.string().min(1).max(createMemoryRecordBodySubjectMax),
+  "content": zod.string().min(1).max(createMemoryRecordBodyContentMax),
+  "domain": zod.string().min(1).max(createMemoryRecordBodyDomainMax).optional(),
+  "sourceReference": zod.string().max(createMemoryRecordBodySourceReferenceMax).optional()
+})
+
+export const CreateMemoryRecordResponse = zod.object({
+  "id": zod.number(),
+  "subject": zod.string(),
+  "content": zod.string(),
+  "domain": zod.string(),
+  "sourceReference": zod.string().nullable(),
+  "createdAt": zod.coerce.date()
+})
+
+
+/**
+ * @summary Read the append-only activity ledger
+ */
+export const ListActivityEventsResponseItem = zod.object({
+  "id": zod.number(),
+  "eventType": zod.string(),
+  "entityType": zod.string(),
+  "entityId": zod.string().nullable(),
+  "summary": zod.string(),
+  "details": zod.record(zod.string(), zod.unknown()).nullable(),
+  "createdAt": zod.coerce.date()
+})
+export const ListActivityEventsResponse = zod.array(ListActivityEventsResponseItem)
+
+
