@@ -16,6 +16,7 @@ import {
   CloudOff,
   Command,
   Database,
+  Eye,
   FileCode2,
   FolderKanban,
   FolderOpen,
@@ -44,6 +45,7 @@ import {
 } from "lucide-react";
 import TradingTerminal from "./TradingTerminal";
 import FinishTheSongWorkspace from "./FinishTheSongWorkspace";
+import WitnessStudio from "./WitnessStudio";
 
 type View =
   | "trading"
@@ -56,7 +58,8 @@ type View =
   | "integrations"
   | "modules"
   | "settings"
-  | "music";
+  | "music"
+  | "witness";
 
 type Project = {
   id: string;
@@ -138,6 +141,16 @@ type PlatformState = { systems: PlatformSystem[] };
 const emptyPlatformState: PlatformState = { systems: [] };
 
 const seedProjects: Project[] = [
+  {
+    id: "witness",
+    name: "Witness",
+    kind: "Teaching module",
+    status: "active",
+    summary: "A browser-local teaching studio for learning zero-knowledge proof concepts.",
+    source: "Command Center",
+    capabilities: ["zero-knowledge proofs", "interactive lessons", "browser-local"],
+    updatedAt: "2026-11-11T00:00:00Z",
+  },
   {
     id: "command-center",
     name: "Command Center",
@@ -231,6 +244,14 @@ const seedProjects: Project[] = [
 ];
 
 const seedActivity: ActivityEntry[] = [
+  {
+    id: "activity-witness-teaching-module",
+    actor: "Sofia",
+    action: "Registered teaching module",
+    detail: "Witness is a browser-local learning space, not infrastructure.",
+    timestamp: "2026-11-11T00:00:00Z",
+    tone: "system",
+  },
   {
     id: "activity-1",
     actor: "S3",
@@ -379,6 +400,7 @@ const navItems: Array<{ id: View; label: string; icon: typeof LayoutDashboard }>
   { id: "capabilities", label: "Capabilities", icon: Zap },
   { id: "resources", label: "Resources", icon: Database },
   { id: "activity", label: "Activity ledger", icon: Activity },
+  { id: "witness", label: "Witness", icon: Eye },
 ];
 
 const utilityItems: Array<{ id: View; label: string; icon: typeof LayoutDashboard }> = [
@@ -412,8 +434,14 @@ function downloadJson(filename: string, data: unknown) {
 
 function App() {
   const [view, setView] = useState<View>("trading");
-  const [projects, setProjects] = useState<Project[]>(() => loadLocal("cc-projects", seedProjects));
-  const [activity, setActivity] = useState<ActivityEntry[]>(() => loadLocal("cc-activity", seedActivity));
+  const [projects, setProjects] = useState<Project[]>(() => {
+    const saved = loadLocal("cc-projects", seedProjects);
+    return saved.some((project) => project.id === "witness") ? saved : [seedProjects[0], ...saved];
+  });
+  const [activity, setActivity] = useState<ActivityEntry[]>(() => {
+    const saved = loadLocal("cc-activity", seedActivity);
+    return saved.some((entry) => entry.id === "activity-witness-teaching-module") ? saved : [seedActivity[0], ...saved];
+  });
   const [platformState, setPlatformState] = useState<PlatformState>(() => loadLocal("cc-platform-state", emptyPlatformState));
   const [activeSystemId, setActiveSystemId] = useState<string>(() => loadLocal("cc-active-system", ""));
   const [search, setSearch] = useState("");
@@ -597,6 +625,8 @@ function App() {
         return <SettingsView onReset={resetWorkspace} onExport={exportWorkspace} />;
       case "music":
         return <FinishTheSongWorkspace />;
+      case "witness":
+        return <WitnessStudio />;
       default:
         return <OverviewView projects={projects} activity={activity} onNavigate={navigate} />;
     }
