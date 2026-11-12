@@ -448,6 +448,7 @@ function App() {
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [showAddProject, setShowAddProject] = useState(false);
   const [showCommandPalette, setShowCommandPalette] = useState(false);
+  const [createSystemRequest, setCreateSystemRequest] = useState(false);
   const [notice, setNotice] = useState("");
 
   useEffect(() => {
@@ -518,6 +519,11 @@ function App() {
     setView(nextView);
     setSidebarOpen(false);
     setShowCommandPalette(false);
+  };
+
+  const openSystemBuilderCreate = () => {
+    setCreateSystemRequest(true);
+    navigate("systems");
   };
 
   const addProject = (project: Omit<Project, "id" | "updatedAt" | "status" | "capabilities">) => {
@@ -608,7 +614,7 @@ function App() {
       case "trading":
         return <TradingTerminal />;
       case "systems":
-        return <SystemBuilderView state={platformState} activeSystemId={activeSystemId} onSelectSystem={setActiveSystemId} onCreateSystem={createSystem} onChange={updatePlatformState} onNotice={setNotice} />;
+        return <SystemBuilderView state={platformState} activeSystemId={activeSystemId} onSelectSystem={setActiveSystemId} onCreateSystem={createSystem} onChange={updatePlatformState} onNotice={setNotice} requestCreateSystem={createSystemRequest} onCreateSystemRequestHandled={() => setCreateSystemRequest(false)} />;
       case "projects":
         return <ProjectsView projects={filteredProjects} search={search} onSearch={setSearch} onAdd={() => setShowAddProject(true)} />;
       case "capabilities":
@@ -699,7 +705,7 @@ function App() {
       </main>
 
       {showAddProject && <AddProjectDialog onClose={() => setShowAddProject(false)} onAdd={addProject} />}
-      {showCommandPalette && <CommandPalette search={search} onSearch={setSearch} onClose={() => setShowCommandPalette(false)} onNavigate={navigate} />}
+      {showCommandPalette && <CommandPalette search={search} onSearch={setSearch} onClose={() => setShowCommandPalette(false)} onNavigate={navigate} onCreateSystem={openSystemBuilderCreate} />}
       {notice && <div className="toast"><Check size={16} />{notice}</div>}
     </div>
   );
@@ -712,6 +718,8 @@ function SystemBuilderView({
   onCreateSystem,
   onChange,
   onNotice,
+  requestCreateSystem,
+  onCreateSystemRequestHandled,
 }: {
   state: PlatformState;
   activeSystemId: string;
@@ -719,6 +727,8 @@ function SystemBuilderView({
   onCreateSystem: (name: string, description: string) => Promise<void>;
   onChange: (updater: (current: PlatformState) => PlatformState) => void;
   onNotice: (message: string) => void;
+  requestCreateSystem: boolean;
+  onCreateSystemRequestHandled: () => void;
 }) {
   const [entityId, setEntityId] = useState("");
   const [showSystemDialog, setShowSystemDialog] = useState(false);
@@ -728,6 +738,13 @@ function SystemBuilderView({
   const [showRelationshipDialog, setShowRelationshipDialog] = useState(false);
   const [editingRecord, setEditingRecord] = useState<PlatformRecord | null>(null);
   const [recordQuery, setRecordQuery] = useState("");
+
+  useEffect(() => {
+    if (requestCreateSystem) {
+      setShowSystemDialog(true);
+      onCreateSystemRequestHandled();
+    }
+  }, [requestCreateSystem, onCreateSystemRequestHandled]);
 
   const activeSystem = state.systems.find((system) => system.id === activeSystemId) ?? state.systems[0];
   const activeEntity = activeSystem?.entities.find((entity) => entity.id === entityId) ?? activeSystem?.entities[0];
@@ -935,6 +952,7 @@ function SystemBuilderView({
   if (!activeSystem) {
     return (
       <>
+        <WorkspaceOriginNotice />
         <PageHeader eyebrow="Local platform / systems" title="Build your first system" description="Create a portable local system, then define its entities, fields, records, and relationships. Nothing here is tied to finance, projects, or a cloud service." action={<button className="button button-primary" onClick={() => setShowSystemDialog(true)}><Plus size={16} />Create system</button>} />
         <div className="builder-empty panel"><div className="builder-empty-mark"><Boxes size={28} /></div><div><h2>No systems yet</h2><p>Start with a blank system such as Research OS, Music Workspace, or Knowledge Base. The structure belongs to you.</p></div><button className="button button-quiet" onClick={() => setShowSystemDialog(true)}>Create local system <ArrowUpRight size={14} /></button></div>
         {showSystemDialog && <CreateSystemDialog onClose={() => setShowSystemDialog(false)} onCreate={onCreateSystem} />}
@@ -946,6 +964,7 @@ function SystemBuilderView({
 
   return (
     <>
+      <WorkspaceOriginNotice />
       <PageHeader eyebrow="Local platform / system builder" title={activeSystem.name} description={activeSystem.description || "A portable local system definition. Add entities, shape fields, and work with records without a network connection."} action={<div className="builder-header-actions"><label className="button button-quiet"><Upload size={15} />Import<input hidden type="file" accept=".json,.cc-system.json" onChange={(event) => { const file = event.target.files?.[0]; if (file) void importSystem(file); event.target.value = ""; }} /></label><button className="button button-quiet" onClick={exportSystem}><Archive size={15} />Export system</button><button className="button button-primary" onClick={() => setShowEntityDialog(true)}><Plus size={15} />Add entity</button></div>} />
       <div className="builder-layout">
         <aside className="system-rail panel">
@@ -1020,17 +1039,6 @@ function OverviewView({ projects, activity, onNavigate }: { projects: Project[];
     <>
       <PageHeader eyebrow="Friday, September 04, 2026" title="Good evening, S3." description="Your operating environment is mapped and ready. Here is what is moving across the system." action={<button className="button button-primary" onClick={() => onNavigate("projects")}><FolderKanban size={16} />Open projects</button>} />
       <div className="signal-banner"><div className="signal-icon"><Sparkles size={18} /></div><div><strong>System signal</strong><span>Nine source systems mapped; three shared capabilities are ready to promote.</span></div><button onClick={() => onNavigate("capabilities")}>Review emergence <ArrowUpRight size={15} /></button></div>
-      <section className="workspace-separation" aria-labelledby="workspace-separation-title">
-        <div className="workspace-separation-icon"><Github size={18} /></div>
-        <div className="workspace-separation-copy">
-          <div className="workspace-separation-heading">
-            <h2 id="workspace-separation-title">Separate workspaces</h2>
-            <span>PRIVATE REPOSITORY · 292B483</span>
-          </div>
-          <p><a href="https://github.com/samuelkreitl-wq/app-builder-workspace" target="_blank" rel="noreferrer">App Builder Workspace <ArrowUpRight size={13} /></a> lives in its own private GitHub repo, linked from this project. It is a sandbox scaffold, not the Kalshi desk, and is not merged into the money desk.</p>
-          <p className="workspace-consolidation-note"><strong>Consolidation plan:</strong> continue in this existing Command Center, integrate mapped projects here, and preserve source projects until migration is verified. The plan is in this project.</p>
-        </div>
-      </section>
       <div className="metric-grid">
         <Metric label="Registered projects" value={projects.length} detail="+9 mapped this cycle" icon={FolderKanban} color="purple" />
         <Metric label="Shared capabilities" value="06" detail="3 promoted · 2 emerging" icon={Zap} color="orange" />
@@ -1044,6 +1052,22 @@ function OverviewView({ projects, activity, onNavigate }: { projects: Project[];
         <div className="panel activity-panel"><div className="panel-heading"><div><h2>Recent activity</h2><p>Continuity across the system</p></div><button className="text-button" onClick={() => onNavigate("activity")}>Open ledger <ArrowUpRight size={14} /></button></div><div className="activity-list">{activity.slice(0, 4).map((entry) => <ActivityRow key={entry.id} entry={entry} compact />)}</div></div>
       </div>
     </>
+  );
+}
+
+function WorkspaceOriginNotice() {
+  return (
+    <section className="workspace-separation" aria-labelledby="workspace-separation-title">
+      <div className="workspace-separation-icon"><Github size={18} /></div>
+      <div className="workspace-separation-copy">
+        <div className="workspace-separation-heading">
+          <h2 id="workspace-separation-title">Separate workspaces</h2>
+          <span>PRIVATE REPOSITORY · 292B483</span>
+        </div>
+        <p><a href="https://github.com/samuelkreitl-wq/app-builder-workspace" target="_blank" rel="noreferrer">App Builder Workspace <ArrowUpRight size={13} /></a> lives in its own private GitHub repo, linked from this project. It is a sandbox scaffold, not the Kalshi desk, and is not merged into the money desk.</p>
+        <p className="workspace-consolidation-note"><strong>Consolidation plan:</strong> continue in this existing Command Center, integrate mapped projects here, and preserve source projects until migration is verified. The plan is in this project.</p>
+      </div>
+    </section>
   );
 }
 
@@ -1110,9 +1134,31 @@ function AddProjectDialog({ onClose, onAdd }: { onClose: () => void; onAdd: (pro
   return <div className="dialog-backdrop" onMouseDown={onClose}><div className="dialog" onMouseDown={(event) => event.stopPropagation()}><div className="dialog-heading"><div><div className="eyebrow">New registry entry</div><h2>Add local project</h2><p>Register a source without connecting to anything.</p></div><button className="icon-button" onClick={onClose} aria-label="Close"><X size={17} /></button></div><label>Project name<input autoFocus value={form.name} onChange={(event) => setForm({ ...form, name: event.target.value })} placeholder="e.g. Research notebook" /></label><label>Type<input value={form.kind} onChange={(event) => setForm({ ...form, kind: event.target.value })} placeholder="e.g. Research" /></label><label>Summary<textarea value={form.summary} onChange={(event) => setForm({ ...form, summary: event.target.value })} placeholder="What belongs in this project?" rows={3} /></label><label>Source<input value={form.source} onChange={(event) => setForm({ ...form, source: event.target.value })} placeholder="Local workspace" /></label><div className="dialog-actions"><button className="button button-quiet" onClick={onClose}>Cancel</button><button className="button button-primary" disabled={!canSubmit} onClick={() => onAdd(form)}><Plus size={15} />Add project</button></div></div></div>;
 }
 
-function CommandPalette({ search, onSearch, onClose, onNavigate }: { search: string; onSearch: (value: string) => void; onClose: () => void; onNavigate: (view: View) => void }) {
-  const options = [...navItems, ...utilityItems];
-  return <div className="dialog-backdrop palette-backdrop" onMouseDown={onClose}><div className="command-palette" onMouseDown={(event) => event.stopPropagation()}><div className="palette-search"><Search size={18} /><input autoFocus value={search} onChange={(event) => onSearch(event.target.value)} placeholder="Jump to a workspace surface..." /><kbd>ESC</kbd></div><div className="palette-options">{options.filter((item) => item.label.toLowerCase().includes(search.toLowerCase())).map(({ id, label, icon: Icon }) => <button key={id} onClick={() => onNavigate(id)}><Icon size={17} /><span>{label}</span><ArrowUpRight size={14} /></button>)}</div><div className="palette-footer"><span><kbd>↑↓</kbd> Navigate</span><span><kbd>↵</kbd> Open</span><span><kbd>ESC</kbd> Close</span></div></div></div>;
+function CommandPalette({ search, onSearch, onClose, onNavigate, onCreateSystem }: { search: string; onSearch: (value: string) => void; onClose: () => void; onNavigate: (view: View) => void; onCreateSystem: () => void }) {
+  const [selectedIndex, setSelectedIndex] = useState(0);
+  const options: Array<{ id: string; label: string; icon: typeof LayoutDashboard; run: () => void }> = [
+    ...navItems.map(({ id, label, icon }) => ({ id, label, icon, run: () => onNavigate(id) })),
+    ...utilityItems.map(({ id, label, icon }) => ({ id, label, icon, run: () => onNavigate(id) })),
+    { id: "create-system", label: "Create new system", icon: Plus, run: onCreateSystem },
+  ];
+  const filteredOptions = options.filter((item) => item.label.toLowerCase().includes(search.toLowerCase().trim()));
+
+  useEffect(() => setSelectedIndex(0), [search]);
+
+  const handleKeyDown = (event: React.KeyboardEvent<HTMLInputElement>) => {
+    if (event.key === "ArrowDown") {
+      event.preventDefault();
+      setSelectedIndex((current) => Math.min(current + 1, filteredOptions.length - 1));
+    } else if (event.key === "ArrowUp") {
+      event.preventDefault();
+      setSelectedIndex((current) => Math.max(current - 1, 0));
+    } else if (event.key === "Enter") {
+      event.preventDefault();
+      filteredOptions[selectedIndex]?.run();
+    }
+  };
+
+  return <div className="dialog-backdrop palette-backdrop" onMouseDown={onClose}><div className="command-palette" onMouseDown={(event) => event.stopPropagation()}><div className="palette-search"><Search size={18} /><input autoFocus value={search} onChange={(event) => onSearch(event.target.value)} onKeyDown={handleKeyDown} placeholder="Jump to a workspace surface or create a system..." /><kbd>ESC</kbd></div><div className="palette-options">{filteredOptions.map(({ id, label, icon: Icon, run }, index) => <button key={id} className={index === selectedIndex ? "selected" : ""} onMouseEnter={() => setSelectedIndex(index)} onClick={run}><Icon size={17} /><span>{label}</span><ArrowUpRight size={14} /></button>)}{filteredOptions.length === 0 && <div className="palette-empty">No matching commands</div>}</div><div className="palette-footer"><span><kbd>↑↓</kbd> Navigate</span><span><kbd>↵</kbd> Run</span><span><kbd>ESC</kbd> Close</span></div></div></div>;
 }
 
 export default App;
