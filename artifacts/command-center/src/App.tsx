@@ -65,7 +65,7 @@ type Project = {
   id: string;
   name: string;
   kind: string;
-  status: "active" | "mapped" | "planned";
+  status: "registered" | "active" | "mapped" | "planned";
   summary: string;
   source: string;
   capabilities: string[];
@@ -368,29 +368,15 @@ const integrations = [
 ];
 
 const modules = [
-  { id: "command-center", name: "Command Center", description: "Executive overview and system pulse.", state: "Ready", icon: LayoutDashboard, color: "purple" },
-  { id: "projects", name: "Projects", description: "Consolidated registry and source mapping.", state: "Ready", icon: FolderKanban, color: "blue" },
-  { id: "files", name: "Files", description: "A unified index for documents and assets.", state: "Local-first", icon: FolderOpen, color: "amber" },
-  { id: "api-hub", name: "API Hub", description: "Contracts, endpoints, and service connections.", state: "Optional", icon: Network, color: "cyan" },
-  { id: "browser", name: "Browser", description: "Research and authorized web context.", state: "Optional", icon: Globe2, color: "slate" },
-  { id: "desktop-workspace", name: "Desktop Workspace", description: "A focused place for active work.", state: "Planned", icon: Box, color: "green" },
-  { id: "terminal", name: "Terminal", description: "Execution surface for operational commands.", state: "Local-first", icon: TerminalSquare, color: "rose" },
-  { id: "ai-hub", name: "AI Hub", description: "Provider-agnostic intelligence layer.", state: "Optional", icon: Bot, color: "purple" },
-  { id: "ai-fetcher", name: "AI Fetcher", description: "Authorized context retrieval without system-of-record drift.", state: "Optional", icon: Radio, color: "indigo" },
-  { id: "github", name: "GitHub", description: "Repository discovery, mapping, and sync.", state: "Optional", icon: Github, color: "orange" },
-  { id: "communications", name: "Email / Calendar", description: "Provider-independent communication resources.", state: "Optional", icon: CalendarDays, color: "teal" },
-  { id: "research", name: "Research", description: "Cross-project context and opportunity discovery.", state: "Ready", icon: Sparkles, color: "yellow" },
-  { id: "ledger", name: "Decision / Activity Ledger", description: "Continuity across intent, action, and outcome.", state: "Ready", icon: ClipboardList, color: "pink" },
-  { id: "integrations", name: "Integrations", description: "Pluggable external systems and providers.", state: "Ready", icon: Link2, color: "emerald" },
-  { id: "administration", name: "System Administration", description: "Policies, health, and operating preferences.", state: "Local-first", icon: Settings2, color: "gray" },
+  { id: "command-center", name: "Command Center", description: "Workspace overview and navigation.", state: "Available", icon: LayoutDashboard, color: "purple" },
+  { id: "projects", name: "Projects", description: "Registered project records.", state: "Available", icon: FolderKanban, color: "blue" },
+  { id: "systems", name: "System Builder", description: "Create portable systems, entities, and records.", state: "Available", icon: Boxes, color: "purple" },
+  { id: "trading", name: "Perp Terminal", description: "Live quotes with paper-only execution.", state: "Available", icon: CandlestickChart, color: "orange" },
+  { id: "music", name: "Music Workspace", description: "Finish the Song workspace.", state: "Available", icon: Music2, color: "pink" },
+  { id: "witness", name: "Witness", description: "Local learning module.", state: "Available", icon: Eye, color: "cyan" },
 ];
 
-const layerInfo = [
-  { name: "S3", role: "Source / Creator", description: "Direction and intent", health: 96, count: "01", color: "purple" },
-  { name: "Fonzie", role: "Creative Intelligence", description: "Exploration and emergence", health: 82, count: "02", color: "orange" },
-  { name: "Alfonzo", role: "Architecture / Orchestration", description: "Systems and dependencies", health: 91, count: "03", color: "blue" },
-  { name: "Sofia", role: "Operating / Execution", description: "Continuity and action", health: 88, count: "05", color: "cyan" },
-];
+const layerInfo: Array<{ name: string; role: string; description: string; health: number; count: string; color: string }> = [];
 
 const navItems: Array<{ id: View; label: string; icon: typeof LayoutDashboard }> = [
   { id: "trading", label: "Perp terminal", icon: CandlestickChart },
@@ -434,14 +420,17 @@ function downloadJson(filename: string, data: unknown) {
 
 function App() {
   const [view, setView] = useState<View>("trading");
-  const [projects, setProjects] = useState<Project[]>(() => {
-    const saved = loadLocal("cc-projects", seedProjects);
-    return saved.some((project) => project.id === "witness") ? saved : [seedProjects[0], ...saved];
-  });
-  const [activity, setActivity] = useState<ActivityEntry[]>(() => {
-    const saved = loadLocal("cc-activity", seedActivity);
-    return saved.some((entry) => entry.id === "activity-witness-teaching-module") ? saved : [seedActivity[0], ...saved];
-  });
+  const [projects, setProjects] = useState<Project[]>(() =>
+    loadLocal<Project[]>("cc-projects", []).filter((project) => ![
+      "witness", "command-center", "brilliant-super-link", "alfonzo-core-1", "alfonzo-core",
+      "bitcoin-predictor", "market-navigator", "asset-manager", "kalshi-capitalizer", "unified-finance-hub",
+    ].includes(project.id)),
+  );
+  const [activity, setActivity] = useState<ActivityEntry[]>(() =>
+    loadLocal<ActivityEntry[]>("cc-activity", []).filter((entry) =>
+      !["activity-witness-teaching-module", "activity-1", "activity-2", "activity-3", "activity-4", "activity-5"].includes(entry.id),
+    ),
+  );
   const [platformState, setPlatformState] = useState<PlatformState>(() => loadLocal("cc-platform-state", emptyPlatformState));
   const [activeSystemId, setActiveSystemId] = useState<string>(() => loadLocal("cc-active-system", ""));
   const [search, setSearch] = useState("");
@@ -530,15 +519,15 @@ function App() {
     const created: Project = {
       ...project,
       id: `local-${Date.now()}`,
-      status: "active",
-      capabilities: ["new source"],
+      status: "registered",
+      capabilities: [],
       updatedAt: new Date().toISOString(),
     };
     setProjects((current) => [created, ...current]);
     setActivity((current) => [
       {
         id: `activity-${Date.now()}`,
-        actor: "Sofia",
+        actor: "Workspace",
         action: "Added local source",
         detail: `${created.name} is now part of the Command Center registry.`,
         timestamp: new Date().toISOString(),
@@ -548,13 +537,6 @@ function App() {
     ]);
     setShowAddProject(false);
     setNotice(`${created.name} added to the registry`);
-    window.setTimeout(() => setNotice(""), 2800);
-  };
-
-  const resetWorkspace = () => {
-    setProjects(seedProjects);
-    setActivity(seedActivity);
-    setNotice("Local workspace restored to the original map");
     window.setTimeout(() => setNotice(""), 2800);
   };
 
@@ -628,7 +610,7 @@ function App() {
       case "modules":
         return <ModulesView onNavigate={navigate} />;
       case "settings":
-        return <SettingsView onReset={resetWorkspace} onExport={exportWorkspace} />;
+        return <SettingsView onExport={exportWorkspace} />;
       case "music":
         return <FinishTheSongWorkspace />;
       case "witness":
@@ -1037,19 +1019,11 @@ function PageHeader({ eyebrow, title, description, action }: { eyebrow: string; 
 function OverviewView({ projects, activity, onNavigate }: { projects: Project[]; activity: ActivityEntry[]; onNavigate: (view: View) => void }) {
   return (
     <>
-      <PageHeader eyebrow="Friday, September 04, 2026" title="Good evening, S3." description="Your operating environment is mapped and ready. Here is what is moving across the system." action={<button className="button button-primary" onClick={() => onNavigate("projects")}><FolderKanban size={16} />Open projects</button>} />
-      <div className="signal-banner"><div className="signal-icon"><Sparkles size={18} /></div><div><strong>System signal</strong><span>Nine source systems mapped; three shared capabilities are ready to promote.</span></div><button onClick={() => onNavigate("capabilities")}>Review emergence <ArrowUpRight size={15} /></button></div>
-      <div className="metric-grid">
-        <Metric label="Registered projects" value={projects.length} detail="+9 mapped this cycle" icon={FolderKanban} color="purple" />
-        <Metric label="Shared capabilities" value="06" detail="3 promoted · 2 emerging" icon={Zap} color="orange" />
-        <Metric label="Local resources" value="06" detail="All available offline" icon={Database} color="cyan" />
-        <Metric label="System continuity" value="88%" detail="Sofia operating health" icon={Activity} color="green" />
-      </div>
-      <div className="section-heading"><div><h2>Architecture pulse</h2><p>Recursive layers of the Command Center</p></div><button className="text-button" onClick={() => onNavigate("capabilities")}>View capabilities <ArrowUpRight size={14} /></button></div>
-      <div className="layer-grid">{layerInfo.map((layer) => <LayerCard key={layer.name} {...layer} />)}</div>
+      <PageHeader eyebrow="Command Center" title="Workspace overview" description="A unified workspace for verified source records, portable system definitions, creative tools, and paper-only market execution." action={<button className="button button-primary" onClick={() => onNavigate("projects")}><FolderKanban size={16} />Open projects</button>} />
+      <div className="signal-banner"><div className="signal-icon"><Database size={18} /></div><div><strong>Data status</strong><span>{projects.length ? `${projects.length} registered project records. No capability, resource, or provider status is inferred.` : "No project records are registered yet. Add only sources you have verified."}</span></div><button onClick={() => onNavigate("capabilities")}>View capabilities <ArrowUpRight size={15} /></button></div>
       <div className="overview-lower">
-        <div className="panel projects-panel"><div className="panel-heading"><div><h2>Project registry</h2><p>Source systems currently in scope</p></div><button className="text-button" onClick={() => onNavigate("projects")}>View all <ArrowUpRight size={14} /></button></div><div className="project-list">{projects.slice(0, 5).map((project) => <ProjectRow key={project.id} project={project} />)}</div></div>
-        <div className="panel activity-panel"><div className="panel-heading"><div><h2>Recent activity</h2><p>Continuity across the system</p></div><button className="text-button" onClick={() => onNavigate("activity")}>Open ledger <ArrowUpRight size={14} /></button></div><div className="activity-list">{activity.slice(0, 4).map((entry) => <ActivityRow key={entry.id} entry={entry} compact />)}</div></div>
+        <div className="panel projects-panel"><div className="panel-heading"><div><h2>Project registry</h2><p>Registered source records</p></div><button className="text-button" onClick={() => onNavigate("projects")}>View all <ArrowUpRight size={14} /></button></div><div className="project-list">{projects.length ? projects.slice(0, 5).map((project) => <ProjectRow key={project.id} project={project} />) : <EmptyState title="No registered projects" detail="Add a verified source record to begin." />}</div></div>
+        <div className="panel activity-panel"><div className="panel-heading"><div><h2>Recent activity</h2><p>Actions recorded in this browser</p></div><button className="text-button" onClick={() => onNavigate("activity")}>Open ledger <ArrowUpRight size={14} /></button></div><div className="activity-list">{activity.length ? activity.slice(0, 4).map((entry) => <ActivityRow key={entry.id} entry={entry} compact />) : <EmptyState title="No activity recorded" detail="Actions will appear here when they are recorded." />}</div></div>
       </div>
     </>
   );
@@ -1092,15 +1066,15 @@ function ProjectTableRow({ project }: { project: Project }) {
 }
 
 function CapabilitiesView() {
-  return <><PageHeader eyebrow="Fonzie / Alfonzo / Sofia" title="Capabilities" description="Reusable infrastructure that emerges when separate projects become part of one operating environment." action={<button className="button button-quiet"><Sparkles size={16} />Find emergence</button>} /><div className="capability-feature"><div className="feature-orbit"><div className="orbit-ring ring-one" /><div className="orbit-ring ring-two" /><div className="orbit-core"><Command size={25} /></div><span className="orbit-node node-one">F</span><span className="orbit-node node-two">A</span><span className="orbit-node node-three">S</span></div><div><div className="eyebrow">Emergent architecture</div><h2>Connect patterns.<br /><em>Promote leverage.</em></h2><p>Capabilities are not copies of old features. They are the useful systems that only become visible when projects, data, and decisions share a context.</p><div className="feature-meta"><span><Check size={14} />Local-first by default</span><span><Check size={14} />Provider-independent</span></div></div></div><div className="capability-grid">{capabilities.map((capability) => <div key={capability.id} className={`capability-card ${capability.color}`}><div className="capability-top"><span className="capability-layer">{capability.layer}</span><span className={`capability-status ${capability.status.toLowerCase()}`}>{capability.status}</span></div><h3>{capability.name}</h3><p>{capability.description}</p><div className="capability-bottom"><span>{capability.projectCount} connected projects</span><ArrowUpRight size={15} /></div></div>)}</div></>;
+  return <><PageHeader eyebrow="Workspace / Capabilities" title="Capabilities" description="Only verified and persisted capabilities will appear here." /><EmptyState title="No capabilities registered" detail="The Command Center has no persisted capability records yet. No demo capabilities or health scores are shown." /></>;
 }
 
 function ResourcesView({ onImport }: { onImport: (file: File) => void }) {
-  return <><PageHeader eyebrow="Sofia / Context" title="Resources" description="The context layer for projects, files, APIs, repositories, and future connected systems." action={<><input id="local-map-import" type="file" accept="application/json" hidden onChange={(event) => { const file = event.target.files?.[0]; if (file) onImport(file); event.target.value = ""; }} /><button className="button button-quiet" onClick={() => document.getElementById("local-map-import")?.click()}><Upload size={16} />Import local map</button></>} /><div className="resource-intro"><div className="resource-intro-icon"><HardDrive size={20} /></div><div><strong>Offline resource registry</strong><p>Everything marked available can be used without an AI provider or network connection. Optional adapters never block the core.</p></div><span className="offline-badge"><CloudOff size={13} />Offline-ready</span></div><div className="resource-grid">{resources.map((resource) => <div key={resource.id} className="resource-card"><div className="resource-card-top"><div className={`resource-icon ${resource.status === "Available" ? "available" : "disconnected"}`}>{resource.kind === "Repository" ? <Github size={18} /> : resource.kind === "API" ? <Network size={18} /> : resource.kind === "Activity" ? <ClipboardList size={18} /> : resource.kind === "Files" ? <FileCode2 size={18} /> : <Database size={18} />}</div><span className={`resource-status ${resource.status.toLowerCase()}`}><CircleDot size={10} />{resource.status}</span></div><h3>{resource.name}</h3><div className="resource-kind">{resource.kind} <span>·</span> {resource.provider}</div><p>{resource.detail}</p><button className="resource-open">Open resource <ArrowUpRight size={14} /></button></div>)}</div></>;
+  return <><PageHeader eyebrow="Workspace / Resources" title="Resources" description="Connected files, repositories, and APIs appear here only when their data source is configured." action={<><input id="local-map-import" type="file" accept="application/json" hidden onChange={(event) => { const file = event.target.files?.[0]; if (file) onImport(file); event.target.value = ""; }} /><button className="button button-quiet" onClick={() => document.getElementById("local-map-import")?.click()}><Upload size={16} />Import local map</button></>} /><EmptyState title="No resources connected" detail="No resource provider is configured for this app. Offline availability does not mean a provider is connected." /></>;
 }
 
 function ActivityView({ entries, onExport }: { entries: ActivityEntry[]; onExport: () => void }) {
-  return <><PageHeader eyebrow="Sofia / Continuity" title="Activity ledger" description="A durable local record of intent, decisions, observations, and outcomes across the Command Center." action={<button className="button button-quiet" onClick={onExport}><Archive size={16} />Export ledger</button>} /><div className="ledger-summary"><div><span className="summary-kicker">Current operating state</span><strong>Stable and local</strong><p>{entries.length} entries · last updated Sep 04, 2026</p></div><div className="ledger-stats"><span><strong>04</strong>layers active</span><span><strong>09</strong>sources mapped</span><span><strong>00</strong>network dependencies</span></div></div><div className="ledger panel">{entries.map((entry) => <ActivityRow key={entry.id} entry={entry} />)}</div></>;
+  return <><PageHeader eyebrow="Workspace / Activity" title="Activity ledger" description="Actions recorded by this browser. This is not a complete history from other sessions." action={<button className="button button-quiet" onClick={onExport}><Archive size={16} />Export ledger</button>} />{entries.length ? <div className="ledger panel">{entries.map((entry) => <ActivityRow key={entry.id} entry={entry} />)}</div> : <EmptyState title="No activity recorded" detail="Activity will appear here after an action is recorded." />}</>;
 }
 
 function ActivityRow({ entry, compact = false }: { entry: ActivityEntry; compact?: boolean }) {
@@ -1108,16 +1082,16 @@ function ActivityRow({ entry, compact = false }: { entry: ActivityEntry; compact
 }
 
 function IntegrationsView() {
-  return <><PageHeader eyebrow="System / Adapters" title="Integrations" description="External systems are optional capabilities. The Command Center core does not depend on them to operate." action={<button className="button button-primary"><Plus size={16} />Add adapter</button>} /><div className="integration-notice"><div className="notice-lock"><LockKeyhole size={17} /></div><div><strong>Keys stay out of the interface</strong><p>Provider credentials belong in environment variables or a secure server adapter. Nothing sensitive is stored in browser code.</p></div></div><div className="integration-list">{integrations.map(({ id, name, category, status, detail, icon: Icon, color }) => <div key={id} className="integration-row"><div className={`integration-icon ${color}`}><Icon size={19} /></div><div className="integration-copy"><strong>{name}</strong><span>{category}</span><p>{detail}</p></div><div className={`integration-state ${status.toLowerCase()}`}>{status}</div><button className="integration-action">{status === "Active" ? <><Check size={14} />Enabled</> : <><Link2 size={14} />Configure</>}</button></div>)}</div></>;
+  return <><PageHeader eyebrow="System / Adapters" title="Integrations" description="Provider connections are listed only after this app has a configured, authorized connection." /><EmptyState title="No app integrations connected" detail="No provider authorization is configured for the Command Center app. Workspace-level tools do not imply an app connection." /></>;
 }
 
 function ModulesView({ onNavigate }: { onNavigate: (view: View) => void }) {
-  const routeByModule: Record<string, View> = { "command-center": "overview", projects: "projects", integrations: "integrations", ledger: "activity", research: "capabilities" };
+  const routeByModule: Record<string, View> = { "command-center": "overview", projects: "projects", systems: "systems", trading: "trading", music: "music", witness: "witness" };
   return <><PageHeader eyebrow="System / Native surface" title="Native modules" description="One operating environment, composed of focused modules. Add future capabilities without turning the center into a monolith." /><div className="module-grid">{modules.map(({ id, name, description, state, icon: Icon, color }) => <button key={id} className="module-card" onClick={() => routeByModule[id] && onNavigate(routeByModule[id])}><div className={`module-icon ${color}`}><Icon size={19} /></div><div className="module-copy"><h3>{name}</h3><p>{description}</p></div><div className={`module-state ${state.toLowerCase().replace(" ", "-")}`}><span />{state}</div><ArrowUpRight size={15} className="module-arrow" /></button>)}</div></>;
 }
 
-function SettingsView({ onReset, onExport }: { onReset: () => void; onExport: () => void }) {
-  return <><PageHeader eyebrow="System / Administration" title="Administration" description="Local operating preferences and safety boundaries for the Command Center." /><div className="settings-grid"><div className="settings-panel panel"><div className="panel-heading"><div><h2>Runtime</h2><p>How this workspace operates</p></div><span className="setting-ok"><Check size={13} />Healthy</span></div><SettingRow icon={HardDrive} label="Storage mode" value="SQLite + fallback" detail="Local database with browser offline continuity" /><SettingRow icon={CloudOff} label="Network dependency" value="None" detail="Optional adapters never block the core" /><SettingRow icon={BrainCircuit} label="AI dependency" value="None" detail="Core workflows run without AI" /><SettingRow icon={LockKeyhole} label="Credential policy" value="Server / environment only" detail="No provider keys in client code" /></div><div className="settings-panel panel"><div className="panel-heading"><div><h2>Workspace data</h2><p>Control your local registry</p></div><Database size={18} className="panel-icon" /></div><div className="data-action"><div><strong>Restore initial map</strong><p>Reset projects and activity to the original consolidation snapshot.</p></div><button className="button button-danger" onClick={onReset}><RefreshCw size={15} />Restore</button></div><div className="data-action"><div><strong>Export workspace</strong><p>Download a portable JSON copy of your local operating state.</p></div><button className="button button-quiet" onClick={onExport}><Archive size={15} />Export</button></div></div></div><div className="principles"><span>Operating principles</span><div><strong>S3 provides direction</strong><strong>Fonzie explores</strong><strong>Alfonzo orchestrates</strong><strong>Sofia operates</strong></div></div></>;
+function SettingsView({ onExport }: { onExport: () => void }) {
+  return <><PageHeader eyebrow="System / Administration" title="Administration" description="Workspace persistence and safety boundaries." /><div className="settings-grid"><div className="settings-panel panel"><div className="panel-heading"><div><h2>Storage</h2><p>Each workspace surface uses its actual persistence source</p></div><Database size={18} className="panel-icon" /></div><SettingRow icon={HardDrive} label="System builder" value="SQLite" detail="Systems, entities, fields, and records persist in the local API database" /><SettingRow icon={HardDrive} label="Project registry and activity" value="Browser-local" detail="These records stay in this browser unless exported" /><SettingRow icon={CloudOff} label="Market data" value="Live provider required" detail="Paper trading pauses when live Kraken quotes are unavailable" /><SettingRow icon={LockKeyhole} label="Provider credentials" value="Server-side only" detail="No provider keys are stored in browser code" /></div><div className="settings-panel panel"><div className="panel-heading"><div><h2>Workspace data</h2><p>Export your browser-local registry and activity</p></div><Database size={18} className="panel-icon" /></div><div className="data-action"><div><strong>Export workspace</strong><p>Download a portable JSON copy of local project and activity records.</p></div><button className="button button-quiet" onClick={onExport}><Archive size={15} />Export</button></div></div></div></>;
 }
 
 function SettingRow({ icon: Icon, label, value, detail }: { icon: typeof HardDrive; label: string; value: string; detail: string }) {
