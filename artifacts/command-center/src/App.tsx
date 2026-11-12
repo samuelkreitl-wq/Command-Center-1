@@ -1020,6 +1020,17 @@ function OverviewView({ projects, activity, onNavigate }: { projects: Project[];
     <>
       <PageHeader eyebrow="Friday, September 04, 2026" title="Good evening, S3." description="Your operating environment is mapped and ready. Here is what is moving across the system." action={<button className="button button-primary" onClick={() => onNavigate("projects")}><FolderKanban size={16} />Open projects</button>} />
       <div className="signal-banner"><div className="signal-icon"><Sparkles size={18} /></div><div><strong>System signal</strong><span>Nine source systems mapped; three shared capabilities are ready to promote.</span></div><button onClick={() => onNavigate("capabilities")}>Review emergence <ArrowUpRight size={15} /></button></div>
+      <section className="workspace-separation" aria-labelledby="workspace-separation-title">
+        <div className="workspace-separation-icon"><Github size={18} /></div>
+        <div className="workspace-separation-copy">
+          <div className="workspace-separation-heading">
+            <h2 id="workspace-separation-title">Separate workspaces</h2>
+            <span>PRIVATE REPOSITORY · 292B483</span>
+          </div>
+          <p><a href="https://github.com/samuelkreitl-wq/app-builder-workspace" target="_blank" rel="noreferrer">App Builder Workspace <ArrowUpRight size={13} /></a> lives in its own private GitHub repo, linked from this project. It is a sandbox scaffold, not the Kalshi desk, and is not merged into the money desk.</p>
+          <p className="workspace-consolidation-note"><strong>Consolidation plan:</strong> continue in this existing Command Center, integrate mapped projects here, and preserve source projects until migration is verified. The plan is in this project.</p>
+        </div>
+      </section>
       <div className="metric-grid">
         <Metric label="Registered projects" value={projects.length} detail="+9 mapped this cycle" icon={FolderKanban} color="purple" />
         <Metric label="Shared capabilities" value="06" detail="3 promoted · 2 emerging" icon={Zap} color="orange" />
