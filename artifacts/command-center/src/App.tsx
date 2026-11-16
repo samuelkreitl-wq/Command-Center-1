@@ -46,9 +46,11 @@ import {
 import TradingTerminal from "./TradingTerminal";
 import FinishTheSongWorkspace from "./FinishTheSongWorkspace";
 import WitnessStudio from "./WitnessStudio";
+import BitcoinForecasting from "./BitcoinForecasting";
 
 type View =
   | "trading"
+  | "bitcoin"
   | "systems"
   | "overview"
   | "projects"
@@ -74,7 +76,7 @@ type Project = {
 
 type ActivityEntry = {
   id: string;
-  actor: "S3" | "Fonzie" | "Alfonzo" | "Sofia";
+  actor: "S3" | "Fonzie" | "Alfonzo" | "Sofia" | "Workspace";
   action: string;
   detail: string;
   timestamp: string;
@@ -372,6 +374,7 @@ const modules = [
   { id: "projects", name: "Projects", description: "Registered project records.", state: "Available", icon: FolderKanban, color: "blue" },
   { id: "systems", name: "System Builder", description: "Create portable systems, entities, and records.", state: "Available", icon: Boxes, color: "purple" },
   { id: "trading", name: "Perp Terminal", description: "Live quotes with paper-only execution.", state: "Available", icon: CandlestickChart, color: "orange" },
+  { id: "bitcoin", name: "Bitcoin Forecasting", description: "Independent price research and forecast scoring.", state: "Available", icon: BrainCircuit, color: "green" },
   { id: "music", name: "Music Workspace", description: "Finish the Song workspace.", state: "Available", icon: Music2, color: "pink" },
   { id: "witness", name: "Witness", description: "Local learning module.", state: "Available", icon: Eye, color: "cyan" },
 ];
@@ -380,6 +383,7 @@ const layerInfo: Array<{ name: string; role: string; description: string; health
 
 const navItems: Array<{ id: View; label: string; icon: typeof LayoutDashboard }> = [
   { id: "trading", label: "Perp terminal", icon: CandlestickChart },
+  { id: "bitcoin", label: "Bitcoin research", icon: BrainCircuit },
   { id: "systems", label: "System builder", icon: Boxes },
   { id: "overview", label: "Overview", icon: LayoutDashboard },
   { id: "projects", label: "Projects", icon: FolderKanban },
@@ -595,6 +599,8 @@ function App() {
     switch (view) {
       case "trading":
         return <TradingTerminal />;
+      case "bitcoin":
+        return <BitcoinForecasting />;
       case "systems":
         return <SystemBuilderView state={platformState} activeSystemId={activeSystemId} onSelectSystem={setActiveSystemId} onCreateSystem={createSystem} onChange={updatePlatformState} onNotice={setNotice} requestCreateSystem={createSystemRequest} onCreateSystemRequestHandled={() => setCreateSystemRequest(false)} />;
       case "projects":
