@@ -43,6 +43,123 @@ type ScanPayload = {
   timestamps?: Record<string, string>;
 };
 
+type GuideDestination = "hourly" | "btc" | "arb" | "assistant" | "orders";
+
+export function HowToSection({ onNavigate }: { onNavigate: (destination: GuideDestination) => void }) {
+  const steps: Array<{
+    number: string;
+    title: string;
+    destination: GuideDestination;
+    action: string;
+    details: string[];
+    boundary: string;
+  }> = [
+    {
+      number: "01",
+      title: "Start with hourly picks",
+      destination: "hourly",
+      action: "Open Hourly picks",
+      details: [
+        "Run a scan, then review both PASS and WATCH results.",
+        "A scan produces research only. It never places trades.",
+      ],
+      boundary: "Research, not execution",
+    },
+    {
+      number: "02",
+      title: "Inspect any PASS",
+      destination: "hourly",
+      action: "Review picks",
+      details: [
+        "Check the market, side, price, edge, and risks before acting.",
+        "Prepare this exact trade only fills the Place bet form. It does not submit an order.",
+      ],
+      boundary: "Form fill, not submission",
+    },
+    {
+      number: "03",
+      title: "Review Place bet independently",
+      destination: "orders",
+      action: "Open Place bet",
+      details: [
+        "Review ticker, side, contract count, price, and the quote preview yourself.",
+        "Only explicit confirmation plus the server approval password can send that exact order.",
+        "Kalshi credentials and the approval password must be configured server-side. If required configuration is missing, the API refuses the order.",
+      ],
+      boundary: "Separate, gated workflow",
+    },
+    {
+      number: "04",
+      title: "Use BTC 15 to practice",
+      destination: "btc",
+      action: "Open BTC 15",
+      details: [
+        "Use it to journal directional calls and practice with the paper book only.",
+        "The journal and paper book are stored in this browser. Paper actions do not place exchange orders.",
+      ],
+      boundary: "Browser-local, paper only",
+    },
+    {
+      number: "05",
+      title: "Review sports arb candidates",
+      destination: "arb",
+      action: "Open Sports arb",
+      details: [
+        "Review sports arbitrage candidates as research, not automatic trades.",
+      ],
+      boundary: "Research, not execution",
+    },
+    {
+      number: "06",
+      title: "Ask the Assistant",
+      destination: "assistant",
+      action: "Open Assistant",
+      details: [
+        "Ask about picks or request a scan.",
+        "The Assistant cannot approve or place bets.",
+      ],
+      boundary: "Explain or scan only",
+    },
+  ];
+
+  return (
+    <main className="main guide-main" data-testid="section-guide">
+      <div className="page-heading guide-heading">
+        <div>
+          <div className="eyebrow">Command center / operating guide</div>
+          <h1>How to use</h1>
+          <p>A deliberate path from research to practice, with order placement kept separate.</p>
+        </div>
+        <div className="guide-sequence">RESEARCH <span>→</span> REVIEW <span>→</span> OPTIONAL ORDER</div>
+      </div>
+
+      <section className="guide-safety" aria-label="Safety boundary">
+        <div className="guide-safety-mark">READ BEFORE PLACING AN ORDER</div>
+        <p>Scans, prepared forms, sports candidates, assistant replies, and BTC paper actions do not submit live orders. Place bet is a separate, explicitly confirmed workflow.</p>
+      </section>
+
+      <section className="guide-steps" aria-label="Recommended order">
+        {steps.map((step) => (
+          <article className="guide-step" key={step.number}>
+            <div className="guide-step-index">{step.number}</div>
+            <div className="guide-step-content">
+              <div className="guide-step-heading">
+                <div>
+                  <div className="guide-step-boundary">{step.boundary}</div>
+                  <h2>{step.title}</h2>
+                </div>
+                <button className="button-secondary guide-action" type="button" onClick={() => onNavigate(step.destination)}>{step.action}</button>
+              </div>
+              <ul>{step.details.map((detail) => <li key={detail}>{detail}</li>)}</ul>
+              {step.number === "03" && <p className="guide-secret-note">Never put credentials or approval passwords in chat.</p>}
+            </div>
+          </article>
+        ))}
+      </section>
+    </main>
+  );
+}
+
 async function getJson<T>(url: string): Promise<T> {
   const res = await fetch(url);
   if (!res.ok) throw new Error(`HTTP ${res.status}`);
