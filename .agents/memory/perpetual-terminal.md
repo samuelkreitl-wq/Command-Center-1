@@ -9,6 +9,8 @@ Market displays must use only verified live Kraken Futures data. Never seed or s
 
 Forecasting and research are advisory and must remain isolated from trade creation and execution. Do not let a forecast trigger a Kalshi or other trading action; any future advisory integration needs an explicit interface and must preserve the bot's independent hard risk gate.
 
-**Why:** The user selected Kraken and explicitly requested real market data with no fabricated values; trading remains risk-sensitive and paper-first. They also require forecasts to stay advisory, never sufficient to initiate a trade.
+Cross-platform prediction-market odds must remain source-specific unless event, threshold, direction, expiration, settlement source, and resolution rules all match. Do not claim a price edge or arbitrage without verified executable prices, fees, spreads, and settlement terms.
 
-**How to apply:** Use Kraken's public perpetual tickers only; keep live execution disabled until explicitly requested and configured; keep live data and paper execution visibly distinct; only allow price-dependent actions against fresh verified quotes. Keep the product integrated into Command Center and label simulation clearly. Treat forecast output as research-only; never wire it into trade placement or bot triggers.
+**Why:** The user selected Kraken and explicitly requested real market data with no fabricated values; trading remains risk-sensitive and paper-first. They also require forecasts to stay advisory, and prediction-market odds to remain separate unless contracts and net execution costs are verified.
+
+**How to apply:** Use Kraken's public perpetual tickers only; keep live execution disabled until explicitly requested and configured; keep live data and paper execution visibly distinct; only allow price-dependent actions against fresh verified quotes. Keep the product integrated into Command Center and label simulation clearly. Treat forecast output as research-only; never wire it into trade placement or bot triggers. Only compare prediction contracts after checking all resolution dimensions and fee-adjusted executable quotes.

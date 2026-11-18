@@ -1,6 +1,8 @@
 import app from "./app";
 import { logger } from "./lib/logger";
 import { startBitcoinForecastingCollector } from "./lib/bitcoin-forecasting";
+import { startBitcoinEventMarketCollector } from "./lib/bitcoin-event-markets";
+import { startBitcoinPaperEngine } from "./lib/bitcoin-paper-engine";
 
 const rawPort = process.env["PORT"];
 
@@ -23,5 +25,7 @@ app.listen(port, (err) => {
   }
 
   logger.info({ port }, "Server listening");
+  startBitcoinEventMarketCollector();
+  startBitcoinPaperEngine();
   startBitcoinForecastingCollector();
 });

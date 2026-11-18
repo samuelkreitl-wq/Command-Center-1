@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { tradingDb } from "./trading-db";
 import { logger } from "./logger";
+import { latestBitcoinEventMarketEvidence } from "./bitcoin-event-markets";
 
 type Observation = { provider: string; symbol: string; price: number; observedAt: string };
 type Candle = [number, string, string, string, string, string, string, number];
@@ -157,6 +158,8 @@ function makeForecasts(price: number, candles: Candle[], issuedAt: string) {
       capturedAt: issuedAt,
       currentBenchmark: price,
       candles: sample.map((item) => ({ observedAt: new Date(item.time).toISOString(), close: item.close })),
+      predictionMarkets: latestBitcoinEventMarketEvidence(),
+      predictionMarketUse: "Recorded as separate context only; not used to change this momentum-baseline estimate unless an equivalent contract is verified.",
     };
     insert.run(randomUUID(), horizon, issuedAt, price, target, Math.max(0, target - band), target + band, direction, "Historical momentum baseline; uncalibrated", JSON.stringify(evidence));
   }
