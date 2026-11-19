@@ -7,9 +7,10 @@ import type { FeedBundle } from "./lib/feeds";
 import { windowId } from "./lib/signal-lock";
 import type { ContractWindow, CoreLock, Direction, PaperTrade, TradeSide } from "./lib/types";
 import { windowNameByEnd } from "./lib/window-name";
+import { S3CommandCenter } from "./s3";
 
 type Tab = "desk" | "journal" | "trades";
-type Section = "hourly" | "btc" | "arb" | "assistant" | "orders" | "guide";
+type Section = "s3" | "hourly" | "btc" | "arb" | "assistant" | "orders" | "guide";
 
 const money = (n: number | null | undefined, digits = 2) =>
   typeof n === "number" && Number.isFinite(n)
@@ -44,7 +45,7 @@ const validContract = (contract: ContractWindow | null) =>
 const validQuote = (price: number) => Number.isFinite(price) && price > 0 && price < 1;
 
 function App() {
-  const [section, setSection] = useState<Section>("btc");
+  const [section, setSection] = useState<Section>("s3");
   const [draft, setDraft] = useState<OrderDraft | null>(null);
   const prepare = (next: OrderDraft) => {
     setDraft(next);
@@ -260,6 +261,15 @@ function App() {
     }
   };
 
+  if (section === "s3") {
+    return (
+      <S3CommandCenter
+        onOpenMoneyDesk={() => setSection("btc")}
+        onOpenModule={() => undefined}
+      />
+    );
+  }
+
   return (
     <div className="app-shell">
       <header className="topbar">
@@ -275,6 +285,7 @@ function App() {
         </div>
       </header>
       <nav className="section-nav" aria-label="Command center">
+        <button onClick={() => setSection("s3")}>S3 Home</button>
         <button className={section === "hourly" ? "active" : ""} onClick={() => setSection("hourly")}>Hourly picks</button>
         <button className={section === "btc" ? "active" : ""} onClick={() => setSection("btc")}>BTC 15</button>
         <button className={section === "arb" ? "active" : ""} onClick={() => setSection("arb")}>Sports arb</button>

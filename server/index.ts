@@ -196,7 +196,11 @@ export function start(env: Record<string, string | undefined> = process.env): vo
     void import("vite").then(async ({ createServer: createVite }) => {
       const instance = await createVite({
         root: path.join(process.cwd(), "money-os-desk"),
-        server: { middlewareMode: true, hmr: { server } },
+        server: {
+          middlewareMode: true,
+          allowedHosts: env.REPLIT_DEV_DOMAIN ? [env.REPLIT_DEV_DOMAIN.split(":")[0]] : undefined,
+          hmr: { server },
+        },
         appType: "spa",
       });
       vite = instance;
