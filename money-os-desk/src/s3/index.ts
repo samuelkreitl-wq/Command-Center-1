@@ -1,13 +1,14 @@
-export {
-  S3CommandCenter,
-  S3Home,
-  S3ModuleDetail,
-} from "./S3CommandCenter";
+export { S3CommandCenter } from "./S3CommandCenter";
+export type { S3CommandCenterProps } from "./S3CommandCenter";
+export { CommandCenterWorkspace } from "./consolidation-ui/CommandCenterWorkspace";
 export type {
-  S3CommandCenterProps,
-  S3HomeProps,
-  S3ModuleDetailProps,
-} from "./S3CommandCenter";
+  CommandCenterWorkspaceProps,
+  CommandPreview,
+  ExistingTarget,
+  WorkspaceIntegration,
+  WorkspaceModule,
+  WorkspaceStatusSnapshot,
+} from "./consolidation-ui/CommandCenterWorkspace";
 export {
   createS3Registry,
   formatS3Timestamp,

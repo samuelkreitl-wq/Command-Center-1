@@ -2,34 +2,46 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { createS3Registry, MONEY_DESK_ID } from "../s3/registry.js";
 
-test("S3 registry confirms only Money Desk and keeps requested modules unlinked", () => {
+test("S3 registry separates implemented modules from planned and unconnected entries", () => {
   const registry = createS3Registry();
   assert.equal(registry[0].id, MONEY_DESK_ID);
   assert.equal(registry[0].status, "checking");
   assert.ok(registry[0].capabilities.length > 0);
 
   const expected = [
+    "sports-betting-analyzer",
+    "kalshi",
+    "polymarket",
     "bitcoin-predictor",
     "kalshi-btc-15m-bot",
     "kalshi-capitalizer",
+    "poker-assistant",
     "palette",
     "creation",
     "vessel",
-    "poker",
-    "sports",
     "research",
   ];
   assert.deepEqual(registry.slice(1).map((module) => module.id), expected);
 
-  for (const module of registry.slice(1)) {
-    assert.equal(module.status, "not-linked");
+  for (const module of registry.filter((candidate) => [
+    "bitcoin-predictor",
+    "kalshi-btc-15m-bot",
+    "kalshi-capitalizer",
+    "polymarket",
+  ].includes(candidate.id))) {
+    assert.equal(module.status, "not-connected");
     assert.equal(module.lastVerifiedHealthAt, null);
     assert.deepEqual(module.capabilities, []);
-    assert.equal(module.purposeVerified, false);
-    assert.equal(module.purpose, "Purpose not yet verified.");
+    if (module.id !== "polymarket") {
+      assert.equal(module.purposeVerified, false);
+      assert.equal(module.purpose, "Purpose not yet verified.");
+    }
   }
+  assert.equal(registry.find((module) => module.id === "sports-betting-analyzer")?.status, "available");
+  assert.equal(registry.find((module) => module.id === "kalshi")?.status, "available");
+  assert.equal(registry.find((module) => module.id === "money-desk")?.route, "money-desk");
   for (const module of registry.filter((candidate) => candidate.planned)) {
-    assert.equal(module.status, "not-linked");
+    assert.equal(module.status, "planned");
     assert.deepEqual(module.capabilities, []);
   }
 });
@@ -45,10 +57,11 @@ test("unverified registry extras cannot claim a connection, health time, or capa
     lastVerifiedHealthAt: new Date().toISOString(),
     capabilities: ["Invented capability"],
     purposeVerified: false,
+    route: null,
   }]);
   const extra = registry.find((module) => module.id === "unverified-extra");
   assert.ok(extra);
-  assert.equal(extra.status, "not-linked");
+  assert.equal(extra.status, "not-connected");
   assert.equal(extra.lastVerifiedHealthAt, null);
   assert.deepEqual(extra.capabilities, []);
   assert.equal(extra.purpose, "Purpose not yet verified.");

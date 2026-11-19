@@ -264,8 +264,15 @@ function App() {
   if (section === "s3") {
     return (
       <S3CommandCenter
-        onOpenMoneyDesk={() => setSection("btc")}
-        onOpenModule={() => undefined}
+        onOpenExisting={(target) => {
+          setSection(target === "money-desk"
+            ? "btc"
+            : target === "sports-analyzer"
+              ? "arb"
+              : target === "kalshi"
+                ? "hourly"
+                : "orders");
+        }}
       />
     );
   }

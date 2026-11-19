@@ -1,4 +1,4 @@
-import { appendFileSync, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
+import { appendFileSync, chmodSync, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, statSync, writeFileSync } from "node:fs";
 import path from "node:path";
 
 export type DeskRecord = {
@@ -196,6 +196,38 @@ export function readOrderLog(root: string, limit = 50): Record<string, unknown>[
   if (!existsSync(file)) return [];
   const lines = readFileSync(file, "utf8").trim().split("\n").filter(Boolean);
   return lines.slice(-limit).map((line) => JSON.parse(line) as Record<string, unknown>).reverse();
+}
+
+export function appendCommandCenterEvent(root: string, event: Record<string, unknown>): void {
+  const dir = path.join(root, "command-center");
+  mkdirSync(dir, { recursive: true, mode: 0o700 });
+  chmodSync(dir, 0o700);
+  const file = path.join(dir, "events.jsonl");
+  const line = JSON.stringify(event);
+  if (line.length > 20_000) throw new Error("Command Center event is too large.");
+  if (existsSync(file) && statSync(file).size + Buffer.byteLength(line) + 1 > 5 * 1024 * 1024) {
+    throw new Error("Command Center history reached its storage limit.");
+  }
+  appendFileSync(file, `${line}\n`, { encoding: "utf8", mode: 0o600 });
+  chmodSync(file, 0o600);
+}
+
+export function readCommandCenterEvents(root: string, limit = 500): Record<string, unknown>[] {
+  const file = path.join(root, "command-center", "events.jsonl");
+  if (!existsSync(file)) return [];
+  const lines = readFileSync(file, "utf8").split("\n").filter(Boolean).slice(-Math.max(1, limit));
+  const events: Record<string, unknown>[] = [];
+  for (const line of lines) {
+    try {
+      const event = JSON.parse(line) as unknown;
+      if (event && typeof event === "object" && !Array.isArray(event)) {
+        events.push(event as Record<string, unknown>);
+      }
+    } catch {
+      // Ignore an incomplete final line without discarding earlier events.
+    }
+  }
+  return events;
 }
 
 export function readHistory(root: string, limit = 200): string[][] {

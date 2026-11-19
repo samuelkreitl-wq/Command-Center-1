@@ -1,0 +1,407 @@
+import { useState } from "react";
+import type { FormEvent } from "react";
+import "./command-center-workspace.css";
+
+export type WorkspaceModuleStatus = "Available" | "Offline" | "Planned" | "Not connected";
+export type WorkspaceIntegrationStatus = "Configured" | "Not configured" | "Hosting active" | "Unavailable";
+export type ExistingTarget = "money-desk" | "sports-analyzer" | "kalshi" | "orders";
+export type CommandTarget = ExistingTarget | "home" | "modules" | "integrations" | "architecture";
+export type PreviewCategory = "internal" | "external" | "financial" | "unsupported";
+export type PreviewStatus = "pending" | "confirmed" | "declined" | "blocked" | "expired";
+
+export type WorkspaceModule = {
+  id: string;
+  name: string;
+  purpose: string;
+  status: WorkspaceModuleStatus;
+  explanation: string;
+  capabilities?: readonly string[];
+  lastCheckedAt?: string | null;
+  supportedTarget?: ExistingTarget;
+};
+
+export type WorkspaceIntegration = {
+  name: string;
+  status: WorkspaceIntegrationStatus;
+  explanation: string;
+};
+
+export type WorkspaceArchitecture = {
+  checkedAt?: string | null;
+  appRuntime?: string;
+  appRuntimeExplanation?: string;
+  notes?: readonly { label: string; value: string; explanation?: string }[];
+};
+
+export type WorkspaceStatusSnapshot = {
+  checkedAt: string | null;
+  modules: readonly WorkspaceModule[];
+  integrations: readonly WorkspaceIntegration[];
+  architecture: WorkspaceArchitecture;
+};
+
+export type CommandPreview = {
+  id: string;
+  createdAt: string;
+  input: string;
+  interpretation: string;
+  proposedAction: string;
+  category: PreviewCategory;
+  requiresConfirmation: boolean;
+  status: PreviewStatus;
+  navigationTarget?: CommandTarget | null;
+  resolutionNote?: string;
+};
+
+export type CommandCenterWorkspaceProps = {
+  snapshot: WorkspaceStatusSnapshot | null;
+  history: readonly CommandPreview[];
+  pendingPreview: CommandPreview | null;
+  busy: boolean;
+  error: string | null;
+  onRefresh: () => void;
+  onPreview: (text: string) => void;
+  onConfirm: (id: string) => Promise<CommandPreview | null>;
+  onDecline: (id: string) => Promise<CommandPreview | null>;
+  onOpenExisting: (target: ExistingTarget) => void;
+};
+
+type View = "home" | "detail" | "integrations" | "docbot" | "architecture";
+
+const MODULE_ORDER = [
+  "Money Desk",
+  "Sports Betting Analyzer",
+  "Kalshi",
+  "Polymarket",
+  "Bitcoin Predictor",
+  "Kalshi BTC 15M bot",
+  "Kalshi Capitalizer",
+  "Poker Assistant",
+  "Palette",
+  "Creation",
+  "Vessel",
+  "Research",
+];
+
+const INTEGRATION_ORDER = [
+  "Grok", "ChatGPT", "Claude", "Replit", "GitHub", "GitLab", "Vercel",
+  "Supabase", "Cursor", "Runnable", "Emergent", "Lovable", "DraftKings",
+  "FanDuel", "Underdog", "Kalshi", "Polymarket", "The Odds API",
+];
+
+const NAV: { id: View; label: string }[] = [
+  { id: "home", label: "Command Center" },
+  { id: "integrations", label: "System & Integrations" },
+  { id: "docbot", label: "DocBot" },
+  { id: "architecture", label: "Architecture / status" },
+];
+
+function timestamp(value?: string | null) {
+  if (!value) return "Not checked";
+  const parsed = new Date(value);
+  return Number.isNaN(parsed.getTime())
+    ? "Timestamp unavailable"
+    : parsed.toLocaleString([], { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" });
+}
+
+function humanStatus(status: string) {
+  return status.replace(/-/g, " ");
+}
+
+function Status({ value }: { value: string }) {
+  return <span className="ccw-status" data-state={value}>{value}</span>;
+}
+
+function CommandPreviewCard({
+  preview,
+  busy,
+  onConfirm,
+  onDecline,
+}: {
+  preview: CommandPreview;
+  busy: boolean;
+  onConfirm: (id: string) => Promise<CommandPreview | null>;
+  onDecline: (id: string) => Promise<CommandPreview | null>;
+}) {
+  const externalOrFinancial = preview.category === "external" || preview.category === "financial";
+  const isPending = preview.status === "pending";
+  return (
+    <section className="ccw-panel ccw-preview" aria-label="Command review">
+      <div className="ccw-panel-head">
+        <h2>Review before proceeding</h2>
+        <span className="ccw-tag" data-state={preview.status}>{humanStatus(preview.status)}</span>
+      </div>
+      <div className="ccw-panel-body ccw-preview-grid">
+        <div className="ccw-preview-field"><label>Request</label><p>{preview.input}</p></div>
+        <div className="ccw-preview-field"><label>Plain-language interpretation</label><p>{preview.interpretation}</p></div>
+        <div className="ccw-preview-field"><label>Proposed action</label><p>{preview.proposedAction}</p></div>
+        <div className="ccw-fact">
+          <dt>Category</dt><dd>{preview.category}</dd>
+        </div>
+        <div className="ccw-fact">
+          <dt>Confirmation</dt><dd>{preview.requiresConfirmation ? "Required" : "Not required by this preview"}</dd>
+        </div>
+        {externalOrFinancial && (
+          <div className="ccw-review-alert">
+            DocBot cannot execute external or financial requests. Confirming this review does not place an order or bet.
+            Any action must use the existing destination and its safeguards.
+          </div>
+        )}
+        {!externalOrFinancial && preview.category === "unsupported" && (
+          <div className="ccw-review-alert">This request is unsupported. Confirmation cannot make it executable.</div>
+        )}
+        <div className="ccw-review-actions">
+          {isPending && <button type="button" className="ccw-button ccw-button-primary" disabled={busy} onClick={() => onConfirm(preview.id)}>Confirm review</button>}
+          {isPending && <button type="button" className="ccw-button ccw-button-danger" disabled={busy} onClick={() => onDecline(preview.id)}>Decline</button>}
+        </div>
+        <p className="ccw-helper">Confirmation records your decision only. It never implies an order or bet was placed.</p>
+      </div>
+    </section>
+  );
+}
+
+export function CommandCenterWorkspace({
+  snapshot,
+  history,
+  pendingPreview,
+  busy,
+  error,
+  onRefresh,
+  onPreview,
+  onConfirm,
+  onDecline,
+  onOpenExisting,
+}: CommandCenterWorkspaceProps) {
+  const [view, setView] = useState<View>("home");
+  const [selectedModuleId, setSelectedModuleId] = useState<string | null>(null);
+  const [request, setRequest] = useState("");
+  const modules = snapshot?.modules ?? [];
+  const integrations = snapshot?.integrations ?? [];
+  const orderedModules = MODULE_ORDER.map((name) => modules.find((module) => module.name === name)).filter((module): module is WorkspaceModule => Boolean(module));
+  const selectedModule = modules.find((module) => module.id === selectedModuleId) ?? null;
+
+  const submitRequest = (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    const text = request.trim();
+    if (!text || busy) return;
+    onPreview(text);
+  };
+
+  const confirmAndNavigate = async (id: string) => {
+    const updated = await onConfirm(id);
+    if (!updated || updated.status !== "confirmed" || !updated.navigationTarget) return updated;
+    const target = updated.navigationTarget;
+    if (target === "home" || target === "modules") {
+      setSelectedModuleId(null);
+      setView("home");
+    } else if (target === "integrations" || target === "architecture") {
+      setSelectedModuleId(null);
+      setView(target);
+    } else {
+      onOpenExisting(target);
+    }
+    return updated;
+  };
+
+  const showModule = (id: string) => {
+    setSelectedModuleId(id);
+    setView("detail");
+  };
+
+  const title: Record<View, string> = {
+    home: "Command Center",
+    detail: selectedModule?.name ?? "Module details",
+    integrations: "System & Integrations",
+    docbot: "DocBot command intake",
+    architecture: "Architecture / status",
+  };
+
+  return (
+    <div className="ccw">
+      <header className="ccw-topbar">
+        <div className="ccw-brand">
+          <div className="ccw-mark" aria-hidden="true">S3</div>
+          <div><div className="ccw-brand-name">Samuel's Command Center</div><div className="ccw-brand-sub">Personal workspace / S3</div></div>
+        </div>
+        <div className="ccw-top-meta">
+          <div className="ccw-checked">{snapshot ? `STATUS CHECKED · ${timestamp(snapshot.checkedAt)}` : "STATUS SNAPSHOT · NOT AVAILABLE"}</div>
+          <button type="button" className="ccw-button ccw-compact" onClick={onRefresh} disabled={busy}>Refresh status</button>
+        </div>
+      </header>
+
+      <nav className="ccw-nav" aria-label="Workspace views">
+        {NAV.map((item) => (
+          <button type="button" key={item.id} aria-current={view === item.id || (view === "detail" && item.id === "home") ? "page" : undefined} onClick={() => setView(item.id)}>
+            {item.label}
+          </button>
+        ))}
+      </nav>
+
+      <main className="ccw-wrap ccw-reveal">
+        <div className="ccw-heading">
+          <div>
+            <div className="ccw-eyebrow">Personal system map / Samuel</div>
+            <h1>{title[view]}</h1>
+            <p>
+              {view === "home" && "A working inventory, not a promise. Open what is connected, inspect what is gated, and keep every other capability clearly marked."}
+              {view === "detail" && "Module record from the current status snapshot. Details are informational unless an existing destination is explicitly available."}
+              {view === "integrations" && "App-side connection state only. Provider mentions, workspace access, and credentials are not proof that this app can connect."}
+              {view === "docbot" && "Preview a request in plain language. This release uses deterministic command preview only; no AI model is invoked."}
+              {view === "architecture" && "Boundaries and verified status, without implying that a tool or model is connected when it is not."}
+            </p>
+          </div>
+          {view === "detail" && <button type="button" className="ccw-button" onClick={() => setView("home")}>Back to registry</button>}
+        </div>
+
+        {error && <div className="ccw-error" role="alert"><span>{error}</span><button type="button" className="ccw-button ccw-compact" onClick={onRefresh} disabled={busy}>Retry status</button></div>}
+
+        {view === "home" && (
+          <>
+            <section className="ccw-overview">
+              <div className="ccw-overview-copy">
+                <div className="ccw-eyebrow">Operating picture</div>
+                <h2>Know what works. Keep the boundary visible.</h2>
+                <p>Only data supplied by the application is shown as current. An unavailable status snapshot stays unavailable; no health or connection is inferred here.</p>
+              </div>
+              <div className="ccw-signal-list">
+                <div className="ccw-signal"><span>Known modules</span><strong>{snapshot ? modules.length : "—"}</strong></div>
+                <div className="ccw-signal"><span>Integration records</span><strong>{snapshot ? integrations.length : "—"}</strong></div>
+                <div className="ccw-signal"><span>Last status check</span><strong>{snapshot ? timestamp(snapshot.checkedAt) : "Not available"}</strong></div>
+              </div>
+            </section>
+
+            <div className="ccw-section-head"><h2>Module registry</h2><span>{snapshot ? `${modules.length} supplied records` : "Waiting for status snapshot"}</span></div>
+            <section className="ccw-module-list" aria-label="Module registry">
+              {!snapshot ? <><div className="ccw-skeleton" /><div className="ccw-skeleton" /><div className="ccw-skeleton" /></> :
+                orderedModules.length ? orderedModules.map((module, index) => (
+                  <article className="ccw-module" key={module.id}>
+                    <span className="ccw-index">{String(index + 1).padStart(2, "0")}</span>
+                    <div><div className="ccw-module-name">{module.name}</div><div className="ccw-module-copy">{module.purpose}</div></div>
+                    <Status value={module.status} />
+                    <div className="ccw-row-actions">
+                      <button type="button" className="ccw-button ccw-compact" onClick={() => showModule(module.id)}>Details</button>
+                      {module.supportedTarget && <button type="button" className="ccw-button ccw-compact ccw-launch" onClick={() => onOpenExisting(module.supportedTarget!)}>Open {module.name}</button>}
+                    </div>
+                  </article>
+                )) : <div className="ccw-empty">No module records were supplied in the current status snapshot.</div>}
+            </section>
+            <div className="ccw-footer">Working status is supplied by the parent application. Planned, offline, and unconnected modules are not launch claims.</div>
+          </>
+        )}
+
+        {view === "detail" && (
+          selectedModule ? <div className="ccw-detail-grid">
+            <section className="ccw-panel">
+              <div className="ccw-panel-head"><h2>Connection record</h2><Status value={selectedModule.status} /></div>
+              <div className="ccw-panel-body"><dl className="ccw-facts">
+                <div className="ccw-fact"><dt>Purpose</dt><dd>{selectedModule.purpose}</dd></div>
+                <div className="ccw-fact"><dt>Current explanation</dt><dd>{selectedModule.explanation}</dd></div>
+                <div className="ccw-fact"><dt>Last checked</dt><dd>{timestamp(selectedModule.lastCheckedAt)}</dd></div>
+                <div className="ccw-fact"><dt>Module status</dt><dd>{selectedModule.status}</dd></div>
+              </dl>
+                {selectedModule.supportedTarget && <div className="ccw-actions" style={{ marginTop: 16 }}><button type="button" className="ccw-button ccw-button-primary" onClick={() => onOpenExisting(selectedModule.supportedTarget!)}>Open existing destination</button></div>}
+              </div>
+            </section>
+            <section className="ccw-panel">
+              <div className="ccw-panel-head"><h2>Confirmed capabilities</h2></div>
+              <div className="ccw-panel-body">{selectedModule.capabilities?.length
+                ? <ul className="ccw-capabilities">{selectedModule.capabilities.map((capability) => <li key={capability}>{capability}</li>)}</ul>
+                : <div className="ccw-empty">No capabilities were supplied for this module.</div>}
+              </div>
+            </section>
+          </div> : <div className="ccw-empty">This module is not present in the latest snapshot. Return to the registry to choose a supplied module.</div>
+        )}
+
+        {view === "integrations" && (
+          <>
+            <div className="ccw-runtime-note"><strong>App-runtime boundary.</strong> A Replit workspace connector may be available to the Replit workspace or its agent, but it is not automatically available to this running application. No credential values are displayed here.</div>
+            <div className="ccw-section-head"><h2>Integration inventory</h2><span>{snapshot ? `${INTEGRATION_ORDER.length} named providers` : "Waiting for status snapshot"}</span></div>
+            {!snapshot ? <div className="ccw-module-list"><div className="ccw-skeleton" /><div className="ccw-skeleton" /><div className="ccw-skeleton" /></div> :
+              <section className="ccw-integration-grid" aria-label="Integration inventory">
+                {INTEGRATION_ORDER.map((name) => {
+                  const item = integrations.find((integration) => integration.name.toLowerCase() === name.toLowerCase());
+                  return <article className="ccw-integration" key={name}>
+                    <div className="ccw-integration-name">{name}</div>
+                    {item ? <Status value={item.status} /> : <span className="ccw-tag">No status supplied</span>}
+                    <div className="ccw-integration-copy">{item?.explanation ?? "The current snapshot contains no app-side status for this integration."}</div>
+                  </article>;
+                })}
+              </section>}
+            <p className="ccw-footer">Status is specific to this app runtime. No connection is created from this screen.</p>
+          </>
+        )}
+
+        {view === "docbot" && (
+          <div className="ccw-doc-layout">
+            <div>
+              <section className="ccw-panel">
+                <div className="ccw-panel-head"><h2>Describe what you want done</h2><span className="ccw-tag">Deterministic preview</span></div>
+                <div className="ccw-panel-body">
+                  <form onSubmit={submitRequest}>
+                    <label className="ccw-eyebrow" htmlFor="ccw-request">Natural-language request</label>
+                    <textarea id="ccw-request" className="ccw-textarea" value={request} onChange={(event) => setRequest(event.target.value)} placeholder="Describe a request for the command preview to interpret." disabled={busy} />
+                    <div className="ccw-form-actions">
+                      <button type="button" className="ccw-example" onClick={() => setRequest("Open the existing Money Desk.")}>Example request: “Open the existing Money Desk.”</button>
+                      <button type="submit" className="ccw-button ccw-button-primary" disabled={busy || !request.trim()}>{busy ? "Preparing preview" : "Preview request"}</button>
+                    </div>
+                  </form>
+                  <p className="ccw-helper">The example only fills the input. Preview uses deterministic rules and does not execute a command. Command history is saved only in this browser; do not enter passwords, API keys, or private keys.</p>
+                </div>
+              </section>
+              {pendingPreview && <CommandPreviewCard preview={pendingPreview} busy={busy} onConfirm={confirmAndNavigate} onDecline={onDecline} />}
+            </div>
+
+            <section className="ccw-panel">
+                <div className="ccw-panel-head"><h2>Command history</h2><span className="ccw-tag">{history.length} in this browser</span></div>
+              <div className="ccw-panel-body">
+                {history.length ? <div className="ccw-history">
+                  {history.map((item) => <article className="ccw-history-row" key={item.id}>
+                    <div className="ccw-history-top"><div className="ccw-history-text">{item.input}</div><span className="ccw-tag" data-state={item.status}>{humanStatus(item.status)}</span></div>
+                    <div className="ccw-history-meta">{timestamp(item.createdAt)} · {item.category} · {item.requiresConfirmation ? "confirmation required" : "no confirmation required"}</div>
+                    <div className="ccw-history-copy">{item.interpretation}</div>
+                      {item.resolutionNote && <div className="ccw-history-copy">{item.resolutionNote}</div>}
+                  </article>)}
+                </div> : <div className="ccw-empty">No command history is saved in this browser yet.</div>}
+              </div>
+            </section>
+          </div>
+        )}
+
+        {view === "architecture" && (
+          <>
+            <div className="ccw-architecture-grid">
+              <section className="ccw-architecture-card">
+                <h2>ThinkPad gateway</h2><strong>Not connected</strong>
+                <p>The local gateway is not connected to this application. No local inference route is claimed.</p>
+              </section>
+              <section className="ccw-architecture-card">
+                <h2>Local models</h2><strong>Not verified</strong>
+                <p>Local models are not verified. This workspace does not treat their availability as established.</p>
+              </section>
+              <section className="ccw-architecture-card">
+                <h2>DocBot execution model</h2><strong>Deterministic preview</strong>
+                <p>DocBot parses a request into a reviewable preview in this release. It does not invoke OpenAI, Grok, Claude, or a local model.</p>
+              </section>
+              <section className="ccw-architecture-card">
+                <h2>Application runtime</h2><strong>{snapshot?.architecture.appRuntime ?? "Status not supplied"}</strong>
+                <p>{snapshot?.architecture.appRuntimeExplanation ?? "The parent has not supplied an app-runtime connection description."}</p>
+              </section>
+              {snapshot?.architecture.notes?.map((note) => (
+                <section className="ccw-architecture-card" key={note.label}>
+                  <h2>{note.label}</h2><strong>{note.value}</strong>{note.explanation && <p>{note.explanation}</p>}
+                </section>
+              ))}
+              <section className="ccw-architecture-card ccw-architecture-wide">
+                <h2>Status provenance</h2><strong>{snapshot ? "Parent-supplied snapshot" : "No current snapshot"}</strong>
+                <p>Last status check: {timestamp(snapshot?.architecture.checkedAt ?? snapshot?.checkedAt)}. Missing records remain missing; this view does not run health checks or create connections.</p>
+              </section>
+            </div>
+            <p className="ccw-footer">No fabricated health, model readiness, external access, or trading outcome is shown.</p>
+          </>
+        )}
+      </main>
+    </div>
+  );
+}
+
+export default CommandCenterWorkspace;

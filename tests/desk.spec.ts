@@ -24,77 +24,191 @@ async function mockFeeds(page: Page, outage = false) {
   });
 }
 
+const testModules = [
+  ["money-desk", "Money Desk", "available", "money-desk"],
+  ["sports-betting-analyzer", "Sports Betting Analyzer", "available", "sports-analyzer"],
+  ["kalshi", "Kalshi", "available", "kalshi"],
+  ["polymarket", "Polymarket", "not-connected", null],
+  ["bitcoin-predictor", "Bitcoin Predictor", "not-connected", null],
+  ["kalshi-btc-15m-bot", "Kalshi BTC 15M bot", "not-connected", null],
+  ["kalshi-capitalizer", "Kalshi Capitalizer", "not-connected", null],
+  ["poker-assistant", "Poker Assistant", "planned", null],
+  ["palette", "Palette", "planned", null],
+  ["creation", "Creation", "planned", null],
+  ["vessel", "Vessel", "planned", null],
+  ["research", "Research", "planned", null],
+].map(([id, name, status, route]) => ({
+  id,
+  name,
+  status,
+  purpose: status === "planned" || status === "not-connected" ? "Purpose not yet verified." : "Verified existing application capability.",
+  connectionDescription: status === "available" ? "Existing app code is available." : "No connected functionality is claimed.",
+  lastVerifiedHealthAt: status === "available" ? new Date().toISOString() : null,
+  capabilities: status === "available" ? ["Verified existing app functionality"] : [],
+  route,
+}));
+
+const testIntegrations = [
+  "Grok", "ChatGPT", "Claude", "Replit", "GitHub", "GitLab", "Vercel", "Supabase",
+  "Cursor", "Runnable", "Emergent", "Lovable", "DraftKings", "FanDuel", "Underdog",
+  "Kalshi", "Polymarket", "The Odds API",
+].map((name) => ({
+  id: name.toLowerCase().replace(/\W+/g, "-"),
+  name,
+  status: name === "Replit" ? "hosting-active" : "not-configured",
+  detail: name === "Replit" ? "Hosting active; no app-side API connection." : "Not configured in the test app.",
+  checkedAt: new Date().toISOString(),
+}));
+
+async function mockCommandCenter(page: Page) {
+  await page.route("**/api/desk/command-center/status", (route) => route.fulfill({
+    json: {
+      checkedAt: new Date().toISOString(),
+      modules: testModules,
+      integrations: testIntegrations,
+      architecture: {
+        replitHosting: "active",
+        persistence: "Existing Money Desk file store for status; browser-local command history.",
+        commandProcessor: "Deterministic rules.",
+        localGateway: "not-connected",
+        localModels: "not-verified",
+        paidAi: "optional-not-invoked",
+      },
+    },
+  }));
+}
+
 async function openMoneyDesk(page: Page) {
+  await mockCommandCenter(page);
   await page.goto("/");
-  await expect(page.getByRole("heading", { name: /One clear command center/ })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Command Center", exact: true })).toBeVisible();
   await page.getByRole("button", { name: "Open Money Desk" }).click();
   await expect(page.getByRole("heading", { name: "Short-window desk" })).toBeVisible();
 }
 
-test("S3 home reports only verified module health and keeps unlinked entries honest", async ({ page }) => {
-  await mockFeeds(page);
-  await page.route("**/api/desk/status", (route) => route.fulfill({
-    status: 200,
-    json: {
-      kalshiKey: false,
-      approvalPassword: false,
-      xai: false,
-      odds: false,
-      weatherCompany: false,
-      assumedBankroll: false,
-      scanner: "hourly-et",
-    },
-  }));
+test("Command Center separates working modules from planned and unconnected entries", async ({ page }) => {
+  await mockCommandCenter(page);
   await page.goto("/");
-  await expect(page.getByRole("heading", { name: /One clear command center/ })).toBeVisible();
-  await expect(page.getByText("Local ThinkPad AI", { exact: true })).toBeVisible();
-  await expect(page.getByText("Not connected", { exact: true })).toBeVisible();
-  await expect(page.getByText("Optional · not invoked")).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Command Center", exact: true })).toBeVisible();
   for (const name of [
-    "Money Desk",
-    "Bitcoin Predictor",
-    "Kalshi BTC 15M bot",
-    "Kalshi Capitalizer",
-    "Palette",
-    "Creation",
-    "Vessel",
-    "Poker",
-    "Sports",
-    "Research",
+    "Money Desk", "Sports Betting Analyzer", "Kalshi", "Polymarket", "Bitcoin Predictor",
+    "Kalshi BTC 15M bot", "Kalshi Capitalizer", "Poker Assistant", "Palette", "Creation", "Vessel", "Research",
   ]) {
     await expect(page.getByText(name, { exact: true }).first()).toBeVisible();
   }
-  const bitcoinRow = page.locator(".s3-module-row").filter({ hasText: "Bitcoin Predictor" });
-  await expect(bitcoinRow.locator(".s3-module-state")).toHaveText("Not linked");
+  const deskRow = page.locator(".ccw-module").filter({ hasText: "Money Desk" });
+  await expect(deskRow.locator(".ccw-status")).toHaveText("Available");
+  const bitcoinRow = page.locator(".ccw-module").filter({ hasText: "Bitcoin Predictor" });
+  await expect(bitcoinRow.locator(".ccw-status")).toHaveText("Not connected");
   await bitcoinRow.getByRole("button", { name: "Details" }).click();
   await expect(page.getByRole("heading", { name: "Bitcoin Predictor" })).toBeVisible();
-  await expect(page.getByText("Not linked; no health check is available.")).toBeVisible();
-  await expect(page.getByText("No capabilities are confirmed for this module. It is not linked and has no verified health timestamp.")).toBeVisible();
-  await page.getByRole("button", { name: "Return to S3 home" }).click();
-  await expect(page.getByText("Reachable", { exact: true })).toBeVisible();
+  await expect(page.getByText("No connected functionality is claimed.")).toBeVisible();
+  await expect(page.getByText("No capabilities were supplied for this module.")).toBeVisible();
 });
 
-test("Money Desk is Offline only after its health request fails", async ({ page }) => {
+test("System page lists every requested integration and separates hosting from app access", async ({ page }) => {
+  await mockCommandCenter(page);
+  await page.goto("/");
+  await page.getByRole("button", { name: "System & Integrations" }).click();
+  for (const name of [
+    "Grok", "ChatGPT", "Claude", "Replit", "GitHub", "GitLab", "Vercel", "Supabase",
+    "Cursor", "Runnable", "Emergent", "Lovable", "DraftKings", "FanDuel", "Underdog", "Kalshi", "Polymarket",
+  ]) {
+    await expect(page.getByText(name, { exact: true }).first()).toBeVisible();
+  }
+  await expect(page.locator(".ccw-integration").filter({ hasText: "Replit" }).locator(".ccw-status")).toHaveText("Hosting active");
+  await expect(page.locator(".ccw-integration").filter({ hasText: "GitHub" }).locator(".ccw-status")).toHaveText("Not configured");
+  await expect(page.getByText(/not automatically available to this running application/)).toBeVisible();
+});
+
+test("Architecture page reports the local gateway as unconnected and models unverified", async ({ page }) => {
+  await mockCommandCenter(page);
+  await page.goto("/");
+  await page.getByRole("button", { name: "Architecture / status" }).click();
+  const cards = page.locator(".ccw-architecture-grid .ccw-architecture-card");
+  const gatewayCard = cards.nth(0);
+  const modelCard = cards.nth(1);
+  await expect(gatewayCard.getByRole("heading", { name: "ThinkPad gateway", exact: true })).toBeVisible();
+  await expect(gatewayCard.locator("strong")).toHaveText("Not connected");
+  await expect(modelCard.getByRole("heading", { name: "Local models", exact: true })).toBeVisible();
+  await expect(modelCard.locator("strong")).toHaveText("Not verified");
+});
+
+test("DocBot requires confirmation before opening the existing Money Desk", async ({ page }) => {
+  await mockCommandCenter(page);
+  const id = "00000000-0000-4000-8000-000000000001";
+  const record = {
+    id,
+    createdAt: new Date().toISOString(),
+    updatedAt: new Date().toISOString(),
+    request: "Open the existing Money Desk.",
+    interpretation: "This is a request to open the existing Money Desk.",
+    proposedAction: "After confirmation, navigate to the existing Money Desk.",
+    category: "internal",
+    confirmationRequired: true,
+    status: "proposed",
+    navigationTarget: "money-desk",
+  };
+  let reviewed: typeof record | null = null;
+  await page.route("**/api/desk/command-center/preview", (route) => route.fulfill({ status: 201, json: { command: record } }));
+  await page.route(`**/api/desk/command-center/${id}/confirm`, (route) => {
+    reviewed = { ...record, status: "confirmed" };
+    return route.fulfill({ json: { command: reviewed } });
+  });
   await mockFeeds(page);
-  await page.route("**/api/desk/status", (route) => route.fulfill({
-    status: 503,
-    json: { error: "test outage" },
+  await page.goto("/");
+  await page.getByRole("button", { name: "DocBot" }).click();
+  await page.getByRole("button", { name: /Example request/ }).click();
+  await page.getByRole("button", { name: "Preview request" }).click();
+  await expect(page.getByText("Plain-language interpretation")).toBeVisible();
+  await expect(page.getByRole("button", { name: "Confirm review" })).toBeVisible();
+  await page.getByRole("button", { name: "Confirm review" }).click();
+  await expect(page.getByRole("heading", { name: "Short-window desk" })).toBeVisible();
+  expect(reviewed?.status).toBe("confirmed");
+  await page.reload();
+  await page.getByRole("button", { name: "DocBot" }).click();
+  await expect(page.getByText("1 in this browser")).toBeVisible();
+  await expect(page.getByText("Open the existing Money Desk.", { exact: true })).toBeVisible();
+});
+
+test("DocBot records external requests as blocked and sends no order", async ({ page }) => {
+  await mockCommandCenter(page);
+  const id = "00000000-0000-4000-8000-000000000002";
+  const record = {
+    id,
+    createdAt: new Date().toISOString(),
+    updatedAt: new Date().toISOString(),
+    request: "Connect to GitHub",
+    interpretation: "This request would require changing or contacting an external service.",
+    proposedAction: "No external action is available through DocBot.",
+    category: "external",
+    confirmationRequired: true,
+    status: "proposed",
+    navigationTarget: null,
+  };
+  let orderRequest = false;
+  page.on("request", (request) => {
+    if (request.url().includes("/api/desk/orders")) orderRequest = true;
+  });
+  await page.route("**/api/desk/command-center/preview", (route) => route.fulfill({ status: 201, json: { command: record } }));
+  await page.route(`**/api/desk/command-center/${id}/confirm`, (route) => route.fulfill({
+    json: { command: { ...record, status: "blocked", resolutionNote: "No external action was executed." } },
   }));
   await page.goto("/");
-  await expect(page.getByRole("heading", { name: /One clear command center/ })).toBeVisible();
-  const moneyDeskRow = page.locator(".s3-module-row").filter({ hasText: "Money Desk" }).first();
-  await expect(moneyDeskRow.locator(".s3-module-state")).toHaveText("Offline");
-  await expect(page.getByText("Offline", { exact: true }).first()).toBeVisible();
-  await moneyDeskRow.getByRole("button", { name: "Details" }).click();
-  await expect(page.getByRole("heading", { name: "Money Desk" })).toBeVisible();
-  await expect(page.locator(".s3-module-state")).toHaveText("Offline");
+  await page.getByRole("button", { name: "DocBot" }).click();
+  await page.getByLabel("Natural-language request").fill("Connect to GitHub");
+  await page.getByRole("button", { name: "Preview request" }).click();
+  await expect(page.getByText(/DocBot cannot execute external or financial requests/)).toBeVisible();
+  await page.getByRole("button", { name: "Confirm review" }).click();
+  await expect(page.getByRole("region", { name: "Command review" }).locator('.ccw-tag[data-state="blocked"]')).toBeVisible();
+  expect(orderRequest).toBe(false);
 });
 
-test("S3 home fits a phone viewport without horizontal overflow", async ({ page }) => {
+test("Command Center fits a phone viewport without horizontal overflow", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
-  await mockFeeds(page);
+  await mockCommandCenter(page);
   await page.goto("/");
-  await expect(page.getByRole("heading", { name: /One clear command center/ })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Command Center", exact: true })).toBeVisible();
   await expect(page.getByText("Bitcoin Predictor", { exact: true })).toBeVisible();
   const overflow = await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth);
   expect(overflow).toBe(false);
@@ -105,7 +219,7 @@ test("Money Desk remains accessible from shared navigation and S3 Home", async (
   await openMoneyDesk(page);
   await expect(page.getByRole("button", { name: "Lock this call" })).toBeEnabled();
   await page.getByRole("button", { name: "S3 Home" }).click();
-  await expect(page.getByRole("heading", { name: /One clear command center/ })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Command Center", exact: true })).toBeVisible();
   await page.getByRole("button", { name: "Open Money Desk" }).click();
   await expect(page.getByRole("heading", { name: "Short-window desk" })).toBeVisible();
 });

@@ -1,4 +1,4 @@
-export type S3ModuleStatus = "available" | "offline" | "not-linked" | "checking";
+export type S3ModuleStatus = "available" | "offline" | "planned" | "not-connected" | "checking";
 
 export type S3RegistryModule = {
   id: string;
@@ -10,92 +10,113 @@ export type S3RegistryModule = {
   lastVerifiedHealthAt: string | null;
   capabilities: string[];
   purposeVerified: boolean;
+  route: "money-desk" | "sports-analyzer" | "kalshi" | null;
 };
 
 export const MONEY_DESK_ID = "money-desk";
 
-const MONEY_DESK_CAPABILITIES = [
-  "Hourly research scans and pick review",
-  "Manual BTC 15-minute signal review and call journal",
-  "Browser-local paper trade practice",
-  "Sports arbitrage candidate research",
-  "Existing explicitly confirmed order workflow",
-];
-
-const UNLINKED_MODULES: S3RegistryModule[] = [
+const CATALOG: S3RegistryModule[] = [
   {
-    id: "bitcoin-predictor",
-    name: "Bitcoin Predictor",
-    purpose: "Purpose not yet verified.",
-    status: "not-linked",
+    id: MONEY_DESK_ID,
+    name: "Money Desk",
+    purpose: "Existing Money Bot / Money Desk for market research, manual BTC signal review, journal and paper practice.",
+    status: "checking",
     planned: false,
-    connectionDescription: "No verified connection is provided.",
+    connectionDescription: "Checking the existing Money Desk endpoint.",
     lastVerifiedHealthAt: null,
-    capabilities: [],
-    purposeVerified: false,
+    capabilities: [
+      "Hourly research scans and pick review",
+      "Manual BTC 15-minute signal review and call journal",
+      "Browser-local paper trade practice",
+      "Sports arbitrage candidate research",
+      "Existing explicitly confirmed order workflow",
+    ],
+    purposeVerified: true,
+    route: "money-desk",
   },
   {
-    id: "kalshi-btc-15m-bot",
-    name: "Kalshi BTC 15M bot",
-    purpose: "Purpose not yet verified.",
-    status: "not-linked",
+    id: "sports-betting-analyzer",
+    name: "Sports Betting Analyzer",
+    purpose: "Existing odds comparison and arbitrage research; it requires a configured odds feed and does not guarantee a profitable outcome.",
+    status: "available",
     planned: false,
-    connectionDescription: "No verified connection is provided.",
+    connectionDescription: "The existing Sports arb module is available; its odds provider is checked separately.",
     lastVerifiedHealthAt: null,
-    capabilities: [],
-    purposeVerified: false,
+    capabilities: ["Existing Sports arb comparison interface", "Candidate review with stale-data and fee checks"],
+    purposeVerified: true,
+    route: "sports-analyzer",
   },
   {
-    id: "kalshi-capitalizer",
-    name: "Kalshi Capitalizer",
-    purpose: "Purpose not yet verified.",
-    status: "not-linked",
+    id: "kalshi",
+    name: "Kalshi",
+    purpose: "Existing Kalshi market research and explicitly confirmed order workflow; Command Center itself cannot place orders.",
+    status: "available",
     planned: false,
-    connectionDescription: "No verified connection is provided.",
+    connectionDescription: "Kalshi market and order screens exist in Money Desk; account credentials and provider health are checked separately.",
+    lastVerifiedHealthAt: null,
+    capabilities: ["Existing Kalshi market research", "Existing gated order workflow with explicit confirmation"],
+    purposeVerified: true,
+    route: "kalshi",
+  },
+  {
+    id: "polymarket",
+    name: "Polymarket",
+    purpose: "No Polymarket functionality is connected to this app.",
+    status: "not-connected",
+    planned: false,
+    connectionDescription: "No app-side Polymarket connector is configured.",
     lastVerifiedHealthAt: null,
     capabilities: [],
-    purposeVerified: false,
+    purposeVerified: true,
+    route: null,
   },
-  ...["Palette", "Creation", "Vessel", "Poker", "Sports", "Research"].map((name) => ({
-    id: name.toLowerCase(),
+  ...[
+    { id: "bitcoin-predictor", name: "Bitcoin Predictor" },
+    { id: "kalshi-btc-15m-bot", name: "Kalshi BTC 15M bot" },
+    { id: "kalshi-capitalizer", name: "Kalshi Capitalizer" },
+  ].map(({ id, name }) => ({
+    id,
     name,
     purpose: "Purpose not yet verified.",
-    status: "not-linked" as const,
-    planned: true,
-    connectionDescription: "No verified connection is provided.",
+    status: "not-connected" as const,
+    planned: false,
+    connectionDescription: "No verified app connection is provided.",
     lastVerifiedHealthAt: null,
     capabilities: [],
     purposeVerified: false,
+    route: null,
+  })),
+  ...["Poker Assistant", "Palette", "Creation", "Vessel", "Research"].map((name) => ({
+    id: name.toLowerCase().replace(/\s+/g, "-"),
+    name,
+    purpose: "Planned; no connected functionality is available yet.",
+    status: "planned" as const,
+    planned: true,
+    connectionDescription: "This module is planned and is not connected.",
+    lastVerifiedHealthAt: null,
+    capabilities: [],
+    purposeVerified: true,
+    route: null,
   })),
 ];
 
 export function createS3Registry(
   additionalModules: readonly S3RegistryModule[] = [],
 ): S3RegistryModule[] {
-  const moneyDesk: S3RegistryModule = {
-    id: MONEY_DESK_ID,
-    name: "Money Desk",
-    purpose: "Research, practice, and carefully gated market workflows.",
-    status: "checking",
-    planned: false,
-    connectionDescription: "Backend health has not been checked in this session.",
-    lastVerifiedHealthAt: null,
-    capabilities: MONEY_DESK_CAPABILITIES.slice(),
-    purposeVerified: true,
-  };
-  const others = [...UNLINKED_MODULES, ...additionalModules]
-    .filter((module) => module.id !== MONEY_DESK_ID)
+  const additions = additionalModules
+    .filter((module) => !CATALOG.some((known) => known.id === module.id))
     .filter((module, index, all) => all.findIndex((candidate) => candidate.id === module.id) === index)
     .map((module) => ({
       ...module,
-      status: "not-linked" as const,
-      connectionDescription: "No verified connection is provided.",
+      status: module.planned ? "planned" as const : "not-connected" as const,
+      connectionDescription: module.planned ? "This module is planned and is not connected." : "No verified app connection is provided.",
       lastVerifiedHealthAt: null,
       capabilities: [],
       purpose: module.purposeVerified ? module.purpose : "Purpose not yet verified.",
       purposeVerified: Boolean(module.purposeVerified),
+      route: null,
     }));
-  return [moneyDesk, ...others];
+  return [...CATALOG.map((module) => ({ ...module, capabilities: module.capabilities.slice() })), ...additions];
 }
 
 export function formatS3Timestamp(value: string | null): string {

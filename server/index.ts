@@ -12,6 +12,7 @@ import { placeConfirmedOrder, previewOrder, type OrderRequest } from "./orders.j
 import { runScan, serverEdgeFor } from "./scan.js";
 import { startHourlyScanner } from "./scheduler.js";
 import { deskRoot, readHistory, readOrderLog } from "./store.js";
+import { buildCommandCenterStatus, persistCommandCenterStatus, previewCommand, transitionCommand } from "./command-center.js";
 import { readFileSync } from "node:fs";
 
 const HOST = "0.0.0.0";
@@ -56,6 +57,23 @@ export async function handleApi(req: IncomingMessage, res: ServerResponse, env: 
         assumedBankroll: Boolean(env.MONEY_DESK_ASSUMED_BANKROLL),
         scanner: "hourly-et",
       });
+      return true;
+    }
+    if (req.method === "GET" && url.pathname === "/api/desk/command-center/status") {
+      const status = buildCommandCenterStatus(env);
+      persistCommandCenterStatus(deskRoot(env), status);
+      send(res, 200, status);
+      return true;
+    }
+    if (req.method === "POST" && url.pathname === "/api/desk/command-center/preview") {
+      const body = await readBody(req);
+      send(res, 201, { command: previewCommand(body.request) });
+      return true;
+    }
+    const commandDecision = url.pathname.match(/^\/api\/desk\/command-center\/([0-9a-f-]{36})\/(confirm|decline)$/i);
+    if (req.method === "POST" && commandDecision) {
+      const command = transitionCommand(commandDecision[1], commandDecision[2] as "confirm" | "decline");
+      send(res, 200, { command });
       return true;
     }
     if (req.method === "GET" && url.pathname === "/api/desk/scan/latest") {

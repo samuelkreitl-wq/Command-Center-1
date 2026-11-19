@@ -44,8 +44,38 @@ async function routeFeeds(
   });
 }
 
+async function routeCommandCenter(page: Page) {
+  await page.route("**/api/desk/command-center/status", (route) => route.fulfill({
+    json: {
+      checkedAt: new Date().toISOString(),
+      modules: [{
+        id: "money-desk",
+        name: "Money Desk",
+        purpose: "Existing Money Desk.",
+        status: "available",
+        planned: false,
+        connectionDescription: "Existing app functionality is available.",
+        lastVerifiedHealthAt: new Date().toISOString(),
+        capabilities: [],
+        purposeVerified: true,
+        route: "money-desk",
+      }],
+      integrations: [],
+      architecture: {
+        replitHosting: "active",
+        persistence: "Existing Money Desk file store for status; browser-local command history.",
+        commandProcessor: "Deterministic preview.",
+        localGateway: "not-connected",
+        localModels: "not-verified",
+        paidAi: "optional-not-invoked",
+      },
+    },
+  }));
+}
+
 test("no official strike shows no call, then an exact posted strike locks AT STRIKE", async ({ page }) => {
   const now = Date.now();
+  await routeCommandCenter(page);
   const state = { strike: null as number | null };
   await page.route("**/api/kraken/**", async (route) => {
     const isOhlc = route.request().url().includes("OHLC");
@@ -105,6 +135,7 @@ async function openLockedDesk(page: Page) {
       closeTime: close, openTime: open, action: "WATCH", factors: ["Official strike"],
     },
   });
+  await routeCommandCenter(page);
   await routeFeeds(page, {
     last: "80100",
     open: [{
@@ -230,6 +261,7 @@ test("a stale spot during minute 10 cannot change the call", async ({ page }) =>
 
 test("an already-open window is MISSED and a dead feed is STALE, not live", async ({ page }) => {
   const now = Date.now();
+  await routeCommandCenter(page);
   await routeFeeds(page, {
     last: "80100",
     open: [{
