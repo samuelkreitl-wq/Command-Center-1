@@ -1,0 +1,16 @@
+uploads = []
+generated = []
+
+[[outputs]]
+id = "63stmDL3ChxLtn2alHUzh"
+uri = "file://reports/s3-command-center-handoff.html"
+type = "html"
+title = "S3 Command Center — Progress and Consolidation Handoff"
+description = "Shareable report identifying the current source version, working features, unfinished local AI and consolidation work, verification results, and the recommended completion sequence. Open in a browser or print to PDF."
+logical_id = "d5a8b97b-895e-410d-826d-7b6c45630c55"
+content_hash = "sha256:4e9811b89d56ce7eaeef037e57e9b582f511db470f51f7fed47527bfb19cafff"
+size = 14325
+mtime_ms = 1795135799920
+storage_uri = "gcs://replit-rams-assets-picard/rams/assets/repl:f78f8191-dbd0-47af-98d6-d48373550069/d5a8b97b-895e-410d-826d-7b6c45630c55/c76bf261-7048-4dbc-bee1-a1dc85d89fce"
+storage_version_token = "1795135813955675"
+content_type = "text/html"

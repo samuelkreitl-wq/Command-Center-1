@@ -1,0 +1,1 @@
+- [Local Command Center goal](local-command-center.md) — one extensible local hub, local AI agent, and optional external providers.
