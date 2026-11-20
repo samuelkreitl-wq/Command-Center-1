@@ -148,6 +148,47 @@ test("Kalshi keeps its existing destination under Money Bot", async ({ page }) =
   await expect(page.getByRole("heading", { name: "Money Bot", exact: true })).toBeVisible();
 });
 
+test("live preview serves DocBot and preserves one paper record after reload without sending orders", async ({ page }) => {
+  await mockFeeds(page);
+  let orderRequestSent = false;
+  page.on("request", (request) => {
+    if (request.url().includes("/api/desk/orders")) orderRequestSent = true;
+  });
+  const statusResponse = page.waitForResponse((response) => response.url().includes("/api/desk/command-center/status"));
+  await page.goto("/");
+  expect((await statusResponse).status()).toBe(200);
+  await expect(page.getByRole("heading", { name: "Money Bot", exact: true })).toBeVisible();
+  await expect(page.getByRole("navigation", { name: "Primary workspaces" }).getByRole("button"))
+    .toHaveText(["Vessel", "Creation", "Palette", "Money Bot", "Code Bot"]);
+
+  await page.getByRole("button", { name: "DocBot" }).click();
+  await page.getByLabel("Natural-language request").fill("Open the existing Money Desk.");
+  const previewResponse = page.waitForResponse((response) => response.url().endsWith("/api/desk/command-center/preview"));
+  await page.getByRole("button", { name: "Preview request" }).click();
+  expect((await previewResponse).status()).toBe(201);
+  await expect(page.getByRole("region", { name: "Command review" }).getByText("This is a request to open the existing Money Desk.")).toBeVisible();
+  await page.getByRole("button", { name: "Confirm review" }).click();
+  await expect(page.getByRole("heading", { name: "Short-window desk" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Record paper YES" })).toBeEnabled({ timeout: 15000 });
+  await page.getByRole("button", { name: "Record paper YES" }).click();
+  await expect(page.getByRole("button", { name: /Paper trade log/ })).toContainText("1");
+  await page.getByRole("button", { name: /Paper trade log/ }).click();
+  await expect(page.getByRole("cell", { name: "TEST-BTC15M" })).toBeVisible();
+  await expect.poll(() => page.evaluate(() => JSON.parse(localStorage.getItem("moneyos.btc.trades.v1") ?? "[]").length)).toBe(1);
+
+  await page.reload();
+  await expect(page.getByRole("heading", { name: "Money Bot", exact: true })).toBeVisible();
+  await page.getByRole("button", { name: "Open Bitcoin Money Bot", exact: true }).click();
+  await expect(page.getByRole("heading", { name: "Short-window desk" })).toBeVisible();
+  await page.getByRole("button", { name: /Paper trade log/ }).click();
+  await expect(page.getByRole("cell", { name: "TEST-BTC15M" })).toBeVisible();
+  await page.getByRole("button", { name: "S3 Home", exact: true }).click();
+  await page.getByRole("button", { name: "DocBot" }).click();
+  await expect(page.getByText("Open the existing Money Desk.", { exact: true })).toBeVisible();
+  await expect(page.getByText("confirmed", { exact: true })).toBeVisible();
+  expect(orderRequestSent).toBe(false);
+});
+
 test("System page lists every requested integration and separates hosting from app access", async ({ page }) => {
   await mockCommandCenter(page);
   await page.goto("/");
