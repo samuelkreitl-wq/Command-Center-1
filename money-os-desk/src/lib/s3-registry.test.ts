@@ -20,6 +20,7 @@ test("S3 registry separates implemented modules from planned and unconnected ent
     "creation",
     "vessel",
     "research",
+    "code-bot",
   ];
   assert.deepEqual(registry.slice(1).map((module) => module.id), expected);
 
@@ -44,6 +45,20 @@ test("S3 registry separates implemented modules from planned and unconnected ent
     assert.equal(module.status, "planned");
     assert.deepEqual(module.capabilities, []);
   }
+});
+
+test("Bitcoin Money Bot reuses Money Desk and Code Bot remains planned", () => {
+  const registry = createS3Registry();
+  const bitcoin = registry.find((module) => module.id === MONEY_DESK_ID);
+  assert.equal(bitcoin?.name, "Bitcoin Money Bot");
+  assert.equal(bitcoin?.route, "money-desk");
+  assert.match(bitcoin?.purpose ?? "", /Existing Money Desk BTC functionality/);
+  assert.equal(registry.filter((module) => module.route === "money-desk").length, 1);
+  const code = registry.find((module) => module.id === "code-bot");
+  assert.equal(code?.status, "planned");
+  assert.equal(code?.route, null);
+  assert.deepEqual(code?.capabilities, []);
+  assert.match(code?.purpose ?? "", /no AI or code execution is connected/);
 });
 
 test("unverified registry extras cannot claim a connection, health time, or capabilities", () => {

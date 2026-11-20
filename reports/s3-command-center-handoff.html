@@ -15,17 +15,17 @@ body{font:16px/1.6 system-ui,sans-serif;color:#182327;background:#f3f5f4;margin:
 <h2>1. Version being handed over</h2>
 <ul>
 <li><strong>Package:</strong> money-os-command-center, package version 1.0.0. This is the existing package version, not a newly assigned release tag.</li>
-<li><strong>Source snapshot:</strong> branch <code>main</code>, commit <code>ffef12572540d5c28b1970734076f7d94b6635f4</code>.</li>
-<li><strong>Git at inspection:</strong> working tree clean; local main reported four commits ahead of origin/main. Remote tracking information may be stale; no fetch or push was performed for this handoff. This is not confirmation that the snapshot is on GitHub.</li>
+<li><strong>Source baseline:</strong> branch <code>main</code>, commit <code>bc26a79c3175b2e3ab3019c6bf96779cfbe1065d</code>, plus the five-tab navigation and handoff changes in the current workspace. The baseline commit alone does not contain this latest update.</li>
+<li><strong>Sharing the source:</strong> include the latest workspace changes as well as the baseline. No fetch or push was performed for this update; this is not confirmation that the latest version is on GitHub.</li>
 <li><strong>Running location:</strong> current workspace on Replit, not the ThinkPad. The live status endpoint responded during this inspection at 2026-11-20 00:48 UTC.</li>
-<li><strong>Verification from the completed implementation:</strong> production build passed; 42 unit/API tests passed; 18 browser tests passed. These suites were not rerun to produce this document. The live status was rechecked.</li>
-<li><strong>Scope of this document:</strong> progress report and developer handoff, not a source-code archive. The recipient also needs the source at the commit above.</li>
+<li><strong>Verification for the five-tab update:</strong> production build passed; 43 unit/API tests passed; all 20 browser tests passed, including exact tab order, Bitcoin/Kalshi placement, existing navigation, and financial safeguards. The workspace server restarted cleanly and the phone layout was visually checked.</li>
+<li><strong>Scope of this document:</strong> progress report and developer handoff, not a source-code archive. The recipient also needs the latest source, including the workspace changes described above.</li>
 </ul>
 
 <h2>2. What is finished and usable</h2>
 <ul>
-<li>A Command Center home, shared navigation, module registry, and module-detail views.</li>
-<li>A working <strong>Open Kalshi</strong> button leading into existing Kalshi surfaces in Money Desk; it is not a separate imported Kalshi bot.</li>
+<li>One Command Center with exactly five primary tabs: <strong>Vessel, Creation, Palette, Money Bot, and Code Bot</strong>. Vessel means body. Supporting system tools remain secondary utilities, not additional primary tabs.</li>
+<li><strong>Money Bot</strong> contains <strong>Bitcoin Money Bot</strong> and a working <strong>Open Kalshi</strong> button. Bitcoin Money Bot opens the existing Money Desk BTC functionality; this is not a newly imported bot or a duplicated trading engine.</li>
 <li>Navigation into existing Money Desk and Sports Betting Analyzer screens.</li>
 <li>System &amp; Integrations inventory showing app-side configuration, not fabricated connection or health claims.</li>
 <li>DocBot request input, plain-language interpretation, proposed action, and explicit review/confirmation. It currently uses deterministic rules, not an AI model.</li>
@@ -36,12 +36,28 @@ body{font:16px/1.6 system-ui,sans-serif;color:#182327;background:#f3f5f4;margin:
 </ul>
 
 <table><thead><tr><th>Module</th><th>Actual current state</th></tr></thead><tbody>
-<tr><td>Money Desk / Money Bot</td><td>Available: existing functionality is inside this app.</td></tr>
+<tr><td>Money Bot → Bitcoin Money Bot</td><td>Available: existing Money Desk BTC signal review, journal and paper workflows. The separate Bitcoin Predictor remains unconnected.</td></tr>
 <tr><td>Sports Betting Analyzer</td><td>Existing screen and analysis code available; live odds provider not configured.</td></tr>
 <tr><td>Kalshi</td><td>Existing public-market and guarded order surfaces available; private account/order integration not configured.</td></tr>
 <tr><td>Polymarket; Bitcoin Predictor; Kalshi BTC 15M bot; Kalshi Capitalizer</td><td>Not connected. Registry entries do not mean their separate apps have been consolidated.</td></tr>
-<tr><td>Poker Assistant; Palette; Creation; Vessel; Research</td><td>Planned. No connected standalone functionality is claimed.</td></tr>
+<tr><td>Poker Assistant; Palette; Creation; Vessel (body); Code Bot; Research</td><td>Planned. Selectable navigation does not imply these capabilities are implemented. Poker is grouped under Money Bot.</td></tr>
 </tbody></table>
+
+<h3>Approved top-level organization</h3>
+<pre>S3 Command Center
+├── Vessel — body
+├── Creation
+├── Palette
+├── Money Bot
+│   ├── Bitcoin Money Bot — existing Money Desk
+│   ├── Kalshi — existing guarded screens
+│   ├── Sports Betting Analyzer
+│   └── Other financial modules — planned/not connected
+└── Code Bot — planned
+
+Secondary utilities: DocBot, System &amp; Integrations,
+Architecture / status, and Research as an unimplemented module.</pre>
+<p>Keep these five primary tabs as the app grows. New items belong inside the appropriate area, not as competing command centers. A user-facing Add Item interface is still unfinished.</p>
 
 <h2>3. Integrations and AI: honest status</h2>
 <p><strong>Replit:</strong> hosting active only. Hosting or an agent/workspace connector does not automatically give this running app access to an account API.</p>
@@ -59,7 +75,7 @@ body{font:16px/1.6 system-ui,sans-serif;color:#182327;background:#f3f5f4;margin:
 </ul>
 
 <h2>5. Requested final product — not yet completed</h2>
-<p><strong>One canonical S3 Command Center running on the local ThinkPad, with an embedded local AI agent, a Kalshi module button, and the ability to add further modules without creating another separate command center.</strong></p>
+<p><strong>One canonical S3 Command Center running on the local ThinkPad, organized into Vessel, Creation, Palette, Money Bot, and Code Bot, with an embedded local AI agent and expandable modules. Bitcoin Money Bot and Kalshi belong inside Money Bot.</strong></p>
 <p>“Not dependent on AI” is interpreted as <strong>not dependent on external paid AI services or required credit top-ups</strong>. The core dashboard and manual controls should work without any model. Intelligent agent work would use a locally installed model. External AI services may be optional adapters, never prerequisites.</p>
 <ul>
 <li><strong>Local runtime:</strong> reproducible installation, startup/stop controls, local service health, restart recovery, backups, and offline behavior.</li>
@@ -94,8 +110,9 @@ body{font:16px/1.6 system-ui,sans-serif;color:#182327;background:#f3f5f4;margin:
 
 <h2>8. How to demonstrate the current release</h2>
 <ol>
-<li>Open the Command Center home and review the available versus unconnected/planned modules.</li>
-<li>Use <strong>Open Kalshi</strong> or <strong>Open Money Desk</strong> to reach existing functionality; do not submit an order for a demonstration.</li>
+<li>Open the Command Center and select <strong>Money Bot</strong>. Review the available versus unconnected/planned financial modules.</li>
+<li>Use <strong>Open Kalshi</strong> or <strong>Open Bitcoin Money Bot</strong> to reach existing functionality; do not submit an order for a demonstration.</li>
+<li>Select Vessel, Creation, Palette, or Code Bot to see their honest planned status. These are organizational areas, not claims of completed modules.</li>
 <li>Open <strong>System &amp; Integrations</strong> to see the actual app-side state.</li>
 <li>Open <strong>DocBot</strong>, select the example request, click <strong>Preview request</strong>, then <strong>Confirm review</strong>. It navigates to Money Desk; it does not place an order.</li>
 <li>Reload and revisit DocBot to see the browser-local command history.</li>
@@ -116,5 +133,5 @@ npm run test:browser</pre>
 <h2>9. Definition of “finished”</h2>
 <p>The final product is finished only when one local Command Center can launch its verified modules, accept new modules through a real management interface, use its own verified local AI agent without mandatory paid-model credits, persist a recoverable ledger, and perform authorized browser/service actions through tested adapters with explicit approvals. It must still work for manual use when AI is unavailable.</p>
 <p><strong>Current assessment:</strong> the initial hub and safety-oriented command intake are complete. Cross-app consolidation, add-module management, a shared ledger, local inference, and browser/agent orchestration are not complete.</p>
-<p class="muted">No code changes, deployments, credential changes, orders, or data migrations were performed to produce this handoff. The live status check may append a changed status snapshot through the app’s existing behavior.</p>
+<p class="muted">This revision includes the requested navigation and registry changes in the app. No deployment, credential change, order, or data migration was performed. Local AI and cross-app integrations remain unfinished.</p>
 </main></body></html>

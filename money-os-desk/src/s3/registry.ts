@@ -18,8 +18,8 @@ export const MONEY_DESK_ID = "money-desk";
 const CATALOG: S3RegistryModule[] = [
   {
     id: MONEY_DESK_ID,
-    name: "Money Desk",
-    purpose: "Existing Money Bot / Money Desk for market research, manual BTC signal review, journal and paper practice.",
+    name: "Bitcoin Money Bot",
+    purpose: "Existing Money Desk BTC functionality: market research, manual BTC signal review, journal and paper practice. This is not a newly connected external bot.",
     status: "checking",
     planned: false,
     connectionDescription: "Checking the existing Money Desk endpoint.",
@@ -86,10 +86,17 @@ const CATALOG: S3RegistryModule[] = [
     purposeVerified: false,
     route: null,
   })),
-  ...["Poker Assistant", "Palette", "Creation", "Vessel", "Research"].map((name) => ({
+  ...[
+    { name: "Poker Assistant", purpose: "Planned poker study and hand review; no connected functionality is available yet." },
+    { name: "Palette", purpose: "Planned visual reference and style exploration; no connected functionality is available yet." },
+    { name: "Creation", purpose: "Planned creative projects and idea development; no connected functionality is available yet." },
+    { name: "Vessel", purpose: "Planned body, movement and recovery tracking; no connected functionality is available yet." },
+    { name: "Research", purpose: "Planned research organization; no connected functionality is available yet." },
+    { name: "Code Bot", purpose: "Planned coding assistance and project review; no AI or code execution is connected." },
+  ].map(({ name, purpose }) => ({
     id: name.toLowerCase().replace(/\s+/g, "-"),
     name,
-    purpose: "Planned; no connected functionality is available yet.",
+    purpose,
     status: "planned" as const,
     planned: true,
     connectionDescription: "This module is planned and is not connected.",

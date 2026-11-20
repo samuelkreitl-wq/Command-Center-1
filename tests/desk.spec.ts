@@ -25,7 +25,7 @@ async function mockFeeds(page: Page, outage = false) {
 }
 
 const testModules = [
-  ["money-desk", "Money Desk", "available", "money-desk"],
+  ["money-desk", "Bitcoin Money Bot", "available", "money-desk"],
   ["sports-betting-analyzer", "Sports Betting Analyzer", "available", "sports-analyzer"],
   ["kalshi", "Kalshi", "available", "kalshi"],
   ["polymarket", "Polymarket", "not-connected", null],
@@ -37,6 +37,7 @@ const testModules = [
   ["creation", "Creation", "planned", null],
   ["vessel", "Vessel", "planned", null],
   ["research", "Research", "planned", null],
+  ["code-bot", "Code Bot", "planned", null],
 ].map(([id, name, status, route]) => ({
   id,
   name,
@@ -81,22 +82,22 @@ async function mockCommandCenter(page: Page) {
 async function openMoneyDesk(page: Page) {
   await mockCommandCenter(page);
   await page.goto("/");
-  await expect(page.getByRole("heading", { name: "Command Center", exact: true })).toBeVisible();
-  await page.getByRole("button", { name: "Open Money Desk" }).click();
+  await expect(page.getByRole("heading", { name: "Money Bot", exact: true })).toBeVisible();
+  await page.getByRole("button", { name: "Open Bitcoin Money Bot", exact: true }).click();
   await expect(page.getByRole("heading", { name: "Short-window desk" })).toBeVisible();
 }
 
 test("Command Center separates working modules from planned and unconnected entries", async ({ page }) => {
   await mockCommandCenter(page);
   await page.goto("/");
-  await expect(page.getByRole("heading", { name: "Command Center", exact: true })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Money Bot", exact: true })).toBeVisible();
   for (const name of [
-    "Money Desk", "Sports Betting Analyzer", "Kalshi", "Polymarket", "Bitcoin Predictor",
-    "Kalshi BTC 15M bot", "Kalshi Capitalizer", "Poker Assistant", "Palette", "Creation", "Vessel", "Research",
+    "Bitcoin Money Bot", "Sports Betting Analyzer", "Kalshi", "Polymarket", "Bitcoin Predictor",
+    "Kalshi BTC 15M bot", "Kalshi Capitalizer", "Poker Assistant",
   ]) {
     await expect(page.getByText(name, { exact: true }).first()).toBeVisible();
   }
-  const deskRow = page.locator(".ccw-module").filter({ hasText: "Money Desk" });
+  const deskRow = page.locator(".ccw-module").filter({ has: page.getByText("Bitcoin Money Bot", { exact: true }) });
   await expect(deskRow.locator(".ccw-status")).toHaveText("Available");
   const bitcoinRow = page.locator(".ccw-module").filter({ hasText: "Bitcoin Predictor" });
   await expect(bitcoinRow.locator(".ccw-status")).toHaveText("Not connected");
@@ -104,6 +105,47 @@ test("Command Center separates working modules from planned and unconnected entr
   await expect(page.getByRole("heading", { name: "Bitcoin Predictor" })).toBeVisible();
   await expect(page.getByText("No connected functionality is claimed.")).toBeVisible();
   await expect(page.getByText("No capabilities were supplied for this module.")).toBeVisible();
+});
+
+test("exactly five primary workspaces keep Bitcoin and Kalshi inside Money Bot", async ({ page }) => {
+  await mockCommandCenter(page);
+  await page.goto("/");
+  const primary = page.getByRole("navigation", { name: "Primary workspaces", exact: true });
+  await expect(primary.getByRole("button")).toHaveText(["Vessel", "Creation", "Palette", "Money Bot", "Code Bot"]);
+  await expect(primary.getByRole("button", { name: "Money Bot", exact: true })).toHaveAttribute("aria-current", "page");
+  await expect(primary.getByRole("button", { name: /Bitcoin|Kalshi/ })).toHaveCount(0);
+  const finance = page.getByRole("region", { name: "Money Bot modules", exact: true });
+  await expect(finance.getByRole("button", { name: "Open Bitcoin Money Bot", exact: true })).toBeVisible();
+  await expect(finance.getByRole("button", { name: "Open Kalshi", exact: true })).toBeVisible();
+  await expect(finance.locator(".ccw-module")).toHaveCount(8);
+  for (const name of ["Vessel", "Creation", "Palette", "Code Bot"]) {
+    await primary.getByRole("button", { name, exact: true }).click();
+    await expect(page.getByRole("heading", { name, exact: true })).toBeVisible();
+    await expect(page.locator(".ccw-module .ccw-status")).toHaveText("Planned");
+    await expect(page.getByRole("button", { name: /^Open / })).toHaveCount(0);
+    await page.getByRole("button", { name: "Details", exact: true }).click();
+    await expect(page.getByRole("heading", { name, exact: true })).toBeVisible();
+    await expect(page.getByText("No capabilities were supplied for this module.")).toBeVisible();
+  }
+  const utilities = page.getByRole("navigation", { name: "Workspace utilities", exact: true });
+  await expect(utilities.getByRole("button")).toHaveText(["Research", "System & Integrations", "DocBot", "Architecture / status"]);
+  await utilities.getByRole("button", { name: "Research", exact: true }).click();
+  await expect(page.getByRole("heading", { name: "Research", exact: true })).toBeVisible();
+  await primary.getByRole("button", { name: "Money Bot", exact: true }).click();
+  await mockFeeds(page);
+  await page.getByRole("button", { name: "Open Bitcoin Money Bot", exact: true }).click();
+  await expect(page.getByRole("heading", { name: "Short-window desk" })).toBeVisible();
+});
+
+test("Kalshi keeps its existing destination under Money Bot", async ({ page }) => {
+  await mockCommandCenter(page);
+  await mockFeeds(page);
+  await page.goto("/");
+  await page.getByRole("region", { name: "Money Bot modules", exact: true }).getByRole("button", { name: "Open Kalshi", exact: true }).click();
+  await expect(page.getByRole("button", { name: "S3 Home", exact: true })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Hourly picks", exact: true })).toHaveClass("active");
+  await page.getByRole("button", { name: "S3 Home", exact: true }).click();
+  await expect(page.getByRole("heading", { name: "Money Bot", exact: true })).toBeVisible();
 });
 
 test("System page lists every requested integration and separates hosting from app access", async ({ page }) => {
@@ -208,7 +250,7 @@ test("Command Center fits a phone viewport without horizontal overflow", async (
   await page.setViewportSize({ width: 390, height: 844 });
   await mockCommandCenter(page);
   await page.goto("/");
-  await expect(page.getByRole("heading", { name: "Command Center", exact: true })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Money Bot", exact: true })).toBeVisible();
   await expect(page.getByText("Bitcoin Predictor", { exact: true })).toBeVisible();
   const overflow = await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth);
   expect(overflow).toBe(false);
@@ -219,8 +261,8 @@ test("Money Desk remains accessible from shared navigation and S3 Home", async (
   await openMoneyDesk(page);
   await expect(page.getByRole("button", { name: "Lock this call" })).toBeEnabled();
   await page.getByRole("button", { name: "S3 Home" }).click();
-  await expect(page.getByRole("heading", { name: "Command Center", exact: true })).toBeVisible();
-  await page.getByRole("button", { name: "Open Money Desk" }).click();
+  await expect(page.getByRole("heading", { name: "Money Bot", exact: true })).toBeVisible();
+  await page.getByRole("button", { name: "Open Bitcoin Money Bot", exact: true }).click();
   await expect(page.getByRole("heading", { name: "Short-window desk" })).toBeVisible();
 });
 
@@ -242,7 +284,7 @@ test("lock, paper entry, reference and records survive refresh", async ({ page }
   await expect(page.locator("tbody tr")).toHaveCount(1);
   await expect(page.locator("tbody tr")).toContainText("Open");
   await page.reload();
-  await page.getByRole("button", { name: "Open Money Desk" }).click();
+  await page.getByRole("button", { name: "Open Bitcoin Money Bot", exact: true }).click();
   await expect(page.getByRole("button", { name: "Locked", exact: true })).toBeDisabled();
   await expect(page.locator(".reference-value")).toHaveText("$79,900.00");
   await page.getByRole("button", { name: /^Journal/ }).click();
@@ -270,7 +312,7 @@ test("manual settlement of an expired miss blocks new paper entries", async ({ p
     }]));
   });
   await page.reload();
-  await page.getByRole("button", { name: "Open Money Desk" }).click();
+  await page.getByRole("button", { name: "Open Bitcoin Money Bot", exact: true }).click();
   await expect(page.getByRole("button", { name: "Record paper YES" })).toBeEnabled();
   await page.getByLabel("Historical window").selectOption({ index: 1 });
   await page.getByLabel("Final price", { exact: true }).fill("79900");

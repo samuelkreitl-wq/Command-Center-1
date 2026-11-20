@@ -61,6 +61,16 @@
 }
 .ccw-nav button:hover { color: var(--ccw-text); }
 .ccw-nav button[aria-current="page"] { color: var(--ccw-accent); border-color: var(--ccw-accent); }
+.ccw-utilities {
+  display: flex; flex-wrap: wrap; align-items: center; gap: 6px;
+  padding: 12px max(24px, calc((100vw - 1390px) / 2));
+  border-bottom: 1px solid var(--ccw-line);
+}
+.ccw-utilities > span {
+  color: var(--ccw-dim); margin-right: 8px;
+  font: 9px "DM Mono", monospace; text-transform: uppercase; letter-spacing: .12em;
+}
+.ccw-utilities button[aria-current="page"] { color: var(--ccw-accent); border-color: var(--ccw-accent); }
 .ccw-wrap { max-width: 1390px; margin: 0 auto; padding: 0 42px; }
 .ccw-heading { display: flex; align-items: flex-end; justify-content: space-between; gap: 30px; padding: 42px 0 25px; }
 .ccw-eyebrow { color: var(--ccw-accent); font: 10px "DM Mono", monospace; letter-spacing: .15em; text-transform: uppercase; }

@@ -67,9 +67,20 @@ export type CommandCenterWorkspaceProps = {
 };
 
 type View = "home" | "detail" | "integrations" | "docbot" | "architecture";
+type WorkspaceGroup = "vessel" | "creation" | "palette" | "money-bot" | "code-bot" | "research";
+
+const PRIMARY_TABS: { id: WorkspaceGroup; label: string; description: string }[] = [
+  { id: "vessel", label: "Vessel", description: "Body, movement and recovery. These modules are planned; no tracking or health connection is available yet." },
+  { id: "creation", label: "Creation", description: "Creative projects and idea development. This is a planned workspace, not a connected creation tool." },
+  { id: "palette", label: "Palette", description: "Visual references and style exploration. This is a planned workspace; no design tools are connected." },
+  { id: "money-bot", label: "Money Bot", description: "Existing financial tools in one place. Bitcoin Money Bot opens the existing Money Desk BTC functionality; it is not a newly connected external bot. Kalshi, sports and poker stay inside Money Bot." },
+  { id: "code-bot", label: "Code Bot", description: "Planned coding assistance and project review. No AI model, repository connection or code execution is available here." },
+];
+
+const NON_FINANCIAL_IDS = ["vessel", "creation", "palette", "code-bot", "research"];
 
 const MODULE_ORDER = [
-  "Money Desk",
+  "Bitcoin Money Bot",
   "Sports Betting Analyzer",
   "Kalshi",
   "Polymarket",
@@ -81,6 +92,7 @@ const MODULE_ORDER = [
   "Creation",
   "Vessel",
   "Research",
+  "Code Bot",
 ];
 
 const INTEGRATION_ORDER = [
@@ -90,7 +102,6 @@ const INTEGRATION_ORDER = [
 ];
 
 const NAV: { id: View; label: string }[] = [
-  { id: "home", label: "Command Center" },
   { id: "integrations", label: "System & Integrations" },
   { id: "docbot", label: "DocBot" },
   { id: "architecture", label: "Architecture / status" },
@@ -173,12 +184,29 @@ export function CommandCenterWorkspace({
   onOpenExisting,
 }: CommandCenterWorkspaceProps) {
   const [view, setView] = useState<View>("home");
+  const [group, setGroup] = useState<WorkspaceGroup>("money-bot");
   const [selectedModuleId, setSelectedModuleId] = useState<string | null>(null);
   const [request, setRequest] = useState("");
   const modules = snapshot?.modules ?? [];
   const integrations = snapshot?.integrations ?? [];
-  const orderedModules = MODULE_ORDER.map((name) => modules.find((module) => module.name === name)).filter((module): module is WorkspaceModule => Boolean(module));
-  const selectedModule = modules.find((module) => module.id === selectedModuleId) ?? null;
+  // Keep the existing record/route even when an older snapshot still calls it Money Desk.
+  const displayModules = modules.map((module) => module.id === "money-desk"
+    ? { ...module, name: "Bitcoin Money Bot" }
+    : module);
+  const groupModules = displayModules.filter((module) => group === "money-bot"
+    ? !NON_FINANCIAL_IDS.includes(module.id)
+    : module.id === group);
+  const orderedModules = [...groupModules].sort((a, b) => {
+    const rank = (name: string) => {
+      const index = MODULE_ORDER.indexOf(name);
+      return index < 0 ? MODULE_ORDER.length : index;
+    };
+    return rank(a.name) - rank(b.name);
+  });
+  const selectedModule = displayModules.find((module) => module.id === selectedModuleId) ?? null;
+  const groupLabel = PRIMARY_TABS.find((tab) => tab.id === group)?.label ?? "Research";
+  const groupDescription = PRIMARY_TABS.find((tab) => tab.id === group)?.description
+    ?? "Research is a secondary workspace. Planned records do not imply connected research tools.";
 
   const submitRequest = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -192,6 +220,7 @@ export function CommandCenterWorkspace({
     if (!updated || updated.status !== "confirmed" || !updated.navigationTarget) return updated;
     const target = updated.navigationTarget;
     if (target === "home" || target === "modules") {
+      setGroup("money-bot");
       setSelectedModuleId(null);
       setView("home");
     } else if (target === "integrations" || target === "architecture") {
@@ -209,7 +238,7 @@ export function CommandCenterWorkspace({
   };
 
   const title: Record<View, string> = {
-    home: "Command Center",
+    home: groupLabel,
     detail: selectedModule?.name ?? "Module details",
     integrations: "System & Integrations",
     docbot: "DocBot command intake",
@@ -229,9 +258,18 @@ export function CommandCenterWorkspace({
         </div>
       </header>
 
-      <nav className="ccw-nav" aria-label="Workspace views">
+      <nav className="ccw-nav" aria-label="Primary workspaces">
+        {PRIMARY_TABS.map((item) => (
+          <button type="button" key={item.id} aria-current={(view === "home" || view === "detail") && group === item.id ? "page" : undefined} onClick={() => { setGroup(item.id); setSelectedModuleId(null); setView("home"); }}>
+            {item.label}
+          </button>
+        ))}
+      </nav>
+      <nav className="ccw-utilities" aria-label="Workspace utilities">
+        <span>Utilities</span>
+        <button type="button" className="ccw-button ccw-compact" aria-current={group === "research" && (view === "home" || view === "detail") ? "page" : undefined} onClick={() => { setGroup("research"); setSelectedModuleId(null); setView("home"); }}>Research</button>
         {NAV.map((item) => (
-          <button type="button" key={item.id} aria-current={view === item.id || (view === "detail" && item.id === "home") ? "page" : undefined} onClick={() => setView(item.id)}>
+          <button type="button" className="ccw-button ccw-compact" key={item.id} aria-current={view === item.id ? "page" : undefined} onClick={() => setView(item.id)}>
             {item.label}
           </button>
         ))}
@@ -243,14 +281,14 @@ export function CommandCenterWorkspace({
             <div className="ccw-eyebrow">Personal system map / Samuel</div>
             <h1>{title[view]}</h1>
             <p>
-              {view === "home" && "A working inventory, not a promise. Open what is connected, inspect what is gated, and keep every other capability clearly marked."}
+              {view === "home" && groupDescription}
               {view === "detail" && "Module record from the current status snapshot. Details are informational unless an existing destination is explicitly available."}
               {view === "integrations" && "App-side connection state only. Provider mentions, workspace access, and credentials are not proof that this app can connect."}
               {view === "docbot" && "Preview a request in plain language. This release uses deterministic command preview only; no AI model is invoked."}
               {view === "architecture" && "Boundaries and verified status, without implying that a tool or model is connected when it is not."}
             </p>
           </div>
-          {view === "detail" && <button type="button" className="ccw-button" onClick={() => setView("home")}>Back to registry</button>}
+          {view === "detail" && <button type="button" className="ccw-button" onClick={() => setView("home")}>Back to {groupLabel}</button>}
         </div>
 
         {error && <div className="ccw-error" role="alert"><span>{error}</span><button type="button" className="ccw-button ccw-compact" onClick={onRefresh} disabled={busy}>Retry status</button></div>}
@@ -259,19 +297,19 @@ export function CommandCenterWorkspace({
           <>
             <section className="ccw-overview">
               <div className="ccw-overview-copy">
-                <div className="ccw-eyebrow">Operating picture</div>
-                <h2>Know what works. Keep the boundary visible.</h2>
-                <p>Only data supplied by the application is shown as current. An unavailable status snapshot stays unavailable; no health or connection is inferred here.</p>
+                <div className="ccw-eyebrow">{groupLabel} / Operating picture</div>
+                <h2>{group === "money-bot" ? "Know what works. Keep the boundary visible." : "Planned modules. Clear boundaries."}</h2>
+                <p>{group === "money-bot" ? "Only data supplied by the application is shown as current. Existing destinations retain their own confirmation and trading safeguards." : "Select a module record below to inspect its planned scope. No connection, model readiness or executable capability is implied."}</p>
               </div>
               <div className="ccw-signal-list">
-                <div className="ccw-signal"><span>Known modules</span><strong>{snapshot ? modules.length : "—"}</strong></div>
+                <div className="ccw-signal"><span>Workspace modules</span><strong>{snapshot ? groupModules.length : "—"}</strong></div>
                 <div className="ccw-signal"><span>Integration records</span><strong>{snapshot ? integrations.length : "—"}</strong></div>
                 <div className="ccw-signal"><span>Last status check</span><strong>{snapshot ? timestamp(snapshot.checkedAt) : "Not available"}</strong></div>
               </div>
             </section>
 
-            <div className="ccw-section-head"><h2>Module registry</h2><span>{snapshot ? `${modules.length} supplied records` : "Waiting for status snapshot"}</span></div>
-            <section className="ccw-module-list" aria-label="Module registry">
+            <div className="ccw-section-head"><h2>{groupLabel} modules</h2><span>{snapshot ? `${groupModules.length} supplied records` : "Waiting for status snapshot"}</span></div>
+            <section className="ccw-module-list" aria-label={`${groupLabel} modules`}>
               {!snapshot ? <><div className="ccw-skeleton" /><div className="ccw-skeleton" /><div className="ccw-skeleton" /></> :
                 orderedModules.length ? orderedModules.map((module, index) => (
                   <article className="ccw-module" key={module.id}>
@@ -283,7 +321,7 @@ export function CommandCenterWorkspace({
                       {module.supportedTarget && <button type="button" className="ccw-button ccw-compact ccw-launch" onClick={() => onOpenExisting(module.supportedTarget!)}>Open {module.name}</button>}
                     </div>
                   </article>
-                )) : <div className="ccw-empty">No module records were supplied in the current status snapshot.</div>}
+                )) : <div className="ccw-empty">No module records for {groupLabel} were supplied in the current status snapshot. No connected capability is claimed.</div>}
             </section>
             <div className="ccw-footer">Working status is supplied by the parent application. Planned, offline, and unconnected modules are not launch claims.</div>
           </>
