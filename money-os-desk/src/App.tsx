@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import type { FormEvent } from "react";
+import type { ChangeEvent, FormEvent } from "react";
 import { ArbSection, AssistantSection, HourlySection, HowToSection, OrdersSection, type OrderDraft } from "./sections";
 import { buildSnapshot, listJournal, listTradeLog, lockFromLive, placePaper, reviseLockedCall, setCustomReference, settleWindow, tenMinuteTick } from "./lib/desk";
 import { DESK_POLL_MS, pollDeskFeeds } from "./lib/feeds";
@@ -8,8 +8,10 @@ import { windowId } from "./lib/signal-lock";
 import type { ContractWindow, CoreLock, Direction, PaperTrade, TradeSide } from "./lib/types";
 import { windowNameByEnd } from "./lib/window-name";
 import { S3CommandCenter } from "./s3";
+import { downloadJournalBackup, restoreJournalBackup } from "./lib/journal-backup";
 
 type Tab = "desk" | "journal" | "trades";
+type RecordFilter = "all" | "scheduled" | "paper" | "verification";
 type Section = "s3" | "hourly" | "btc" | "arb" | "assistant" | "orders" | "guide";
 
 const money = (n: number | null | undefined, digits = 2) =>
@@ -23,6 +25,16 @@ const dateTime = (value: number | string | undefined) => {
 };
 const minutesText = (closeTime: string) => {
   const remaining = Math.max(0, new Date(closeTime).getTime() - Date.now());
+  const mins = Math.floor(remaining / 60000);
+  const secs = Math.floor((remaining % 60000) / 1000);
+  return `${mins}:${String(secs).padStart(2, "0")}`;
+};
+const countdownText = (at: string | undefined, now: number) => {
+  if (!at) return "Time unavailable";
+  const timestamp = Date.parse(at);
+  if (!Number.isFinite(timestamp)) return "Time unavailable";
+  const remaining = timestamp - now;
+  if (remaining <= 0) return "Now / elapsed";
   const mins = Math.floor(remaining / 60000);
   const secs = Math.floor((remaining % 60000) / 1000);
   return `${mins}:${String(secs).padStart(2, "0")}`;
@@ -52,6 +64,11 @@ function App() {
     setSection("orders");
   };
   const [tab, setTab] = useState<Tab>("desk");
+  const [recordFilter, setRecordFilter] = useState<RecordFilter>("all");
+  const [backupMessage, setBackupMessage] = useState("");
+  const [backupError, setBackupError] = useState("");
+  const [restoringBackup, setRestoringBackup] = useState(false);
+  const backupInput = useRef<HTMLInputElement>(null);
   const [bundle, setBundle] = useState<FeedBundle | null>(null);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
@@ -130,6 +147,40 @@ function App() {
     if (!bundle) return;
     setBundle({ ...bundle, snapshot: buildSnapshot(bundle.contract, bundle.spot, bundle.bars) });
     syncLocalRows();
+  };
+  const onRestoreBackup = async (event: ChangeEvent<HTMLInputElement>) => {
+    const file = event.currentTarget.files?.[0];
+    event.currentTarget.value = "";
+    if (!file) return;
+    setBackupMessage("");
+    setBackupError("");
+    if (file.size > 10 * 1024 * 1024) {
+      setBackupError("Backup files must be smaller than 10 MB. No records were changed.");
+      return;
+    }
+    setRestoringBackup(true);
+    try {
+      const summary = restoreJournalBackup(await file.text());
+      syncLocalRows();
+      const added = summary.addedLocks + summary.addedTrades;
+      setBackupMessage(
+        `Restored ${added} new record${added === 1 ? "" : "s"} · ${summary.duplicateRecords} exact duplicate${summary.duplicateRecords === 1 ? "" : "s"} skipped · ${summary.conflictingRecords} conflicting record${summary.conflictingRecords === 1 ? "" : "s"} left unchanged.`,
+      );
+    } catch (error) {
+      setBackupError(error instanceof Error ? error.message : "The backup could not be restored.");
+    } finally {
+      setRestoringBackup(false);
+    }
+  };
+  const onExportBackup = () => {
+    setBackupMessage("");
+    setBackupError("");
+    try {
+      downloadJournalBackup();
+      setBackupMessage("Backup downloaded. It contains browser-local calls and paper trades only.");
+    } catch (error) {
+      setBackupError(error instanceof Error ? error.message : "The backup could not be downloaded.");
+    }
   };
   const withErrorRefresh = (message: string) => {
     setErrors([message]);
@@ -247,6 +298,71 @@ function App() {
       : upcomingLock.revisedCall ?? upcomingLock.lockedCall ?? "no call";
   const upcomingStrike = upcoming?.strike != null && upcoming.strike > 0 ? money(upcoming.strike) : "—";
   const effectiveLocked = lock?.revisedCall ?? lock?.lockedCall ?? null;
+  const lastSettlement = useMemo(() => [
+    ...journal.filter((row) => row.settledAt).map((row) => ({ at: row.settledAt!, ticker: row.ticker, kind: "call" as const })),
+    ...trades.filter((row) => row.settledAt).map((row) => ({ at: row.settledAt!, ticker: row.ticker, kind: "paper" as const })),
+  ].sort((a, b) => b.at - a.at)[0] ?? null, [journal, trades]);
+  const visibleJournal = useMemo(() => {
+    if (recordFilter === "paper") return [];
+    if (recordFilter === "scheduled") return journal.filter((row) => !!row.openTime);
+    if (recordFilter === "verification") return journal.filter((row) => !!row.settledAt || !!row.missed || !!row.awaitingStrike);
+    return journal;
+  }, [journal, recordFilter]);
+  const visibleTrades = useMemo(() => {
+    if (recordFilter === "scheduled") return [];
+    if (recordFilter === "verification") return trades.filter((row) => !!row.settledAt);
+    return trades;
+  }, [trades, recordFilter]);
+  const recordFilters: Array<{ id: RecordFilter; label: string }> = [
+    { id: "all", label: "All" },
+    { id: "scheduled", label: "Scheduled" },
+    { id: "paper", label: "Paper Trades" },
+    { id: "verification", label: "Needs Verification" },
+  ];
+  const historyControls = (
+    <div className="history-tools">
+      <div className="record-filters" role="group" aria-label="Filter Money Bot history">
+        {recordFilters.map((filter) => (
+          <button
+            className={`record-filter ${recordFilter === filter.id ? "active" : ""}`}
+            type="button"
+            key={filter.id}
+            aria-pressed={recordFilter === filter.id}
+            onClick={() => setRecordFilter(filter.id)}
+          >
+            {filter.label}
+          </button>
+        ))}
+      </div>
+      <div className="backup-actions">
+        <button className="button-secondary" type="button" onClick={onExportBackup}>Export / Backup</button>
+        <button className="button-secondary" type="button" onClick={() => backupInput.current?.click()} disabled={restoringBackup}>
+          {restoringBackup ? "Restoring…" : "Restore Backup"}
+        </button>
+        <input
+          ref={backupInput}
+          className="visually-hidden"
+          type="file"
+          accept="application/json,.json"
+          aria-label="Choose Money Bot backup file"
+          onChange={(event) => void onRestoreBackup(event)}
+        />
+      </div>
+      {backupMessage && <div className="backup-message" role="status">{backupMessage}</div>}
+      {backupError && <div className="backup-error" role="alert">{backupError}</div>}
+      <p className="backup-help">Restore only adds new records. Exact duplicates are skipped; conflicting IDs are left unchanged.</p>
+    </div>
+  );
+  const moneyBotSnapshot = {
+    feedStatus: loading ? "connecting" as const : feedFresh ? "live" as const : "stale" as const,
+    hasActionableSignal: actionable && !!current?.liveCall &&
+      (!contract?.openTime || Date.parse(contract.openTime) > now),
+    currentCallLocked: !!lock?.lockedCall,
+    currentCallMissed: missed,
+    paperReady: paperEnabled,
+    openPaperTrades: trades.filter((row) => !row.settledAt).length,
+    unverifiedSettlements: journal.filter((row) => !!row.settledAt).length + trades.filter((row) => !!row.settledAt).length,
+  };
   const onRevise = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     setReviseError("");
@@ -264,7 +380,19 @@ function App() {
   if (section === "s3") {
     return (
       <S3CommandCenter
+        moneyBot={moneyBotSnapshot}
         onOpenExisting={(target) => {
+          if (target === "paper-trades") {
+            setTab("trades");
+            setSection("btc");
+            return;
+          }
+          if (target === "journal") {
+            setTab("journal");
+            setSection("btc");
+            return;
+          }
+          if (target === "money-desk") setTab("desk");
           setSection(target === "money-desk"
             ? "btc"
             : target === "sports-analyzer"
@@ -318,6 +446,39 @@ function App() {
           <button className={`tab ${tab === "trades" ? "active" : ""}`} onClick={() => setTab("trades")}>Paper trade log <span className="tab-count">{trades.length}</span></button>
         </nav>
 
+        <section className="panel schedule-panel" aria-label="Schedule and call timing" data-testid="upcoming-window">
+          <div className="panel-head">
+            <div><div className="panel-title">Schedule &amp; verification</div><div className="panel-kicker">Saved record state · live input freshness · no inferred results</div></div>
+            <span className={`schedule-state ${feedFresh && current?.liveCall ? "valid" : "attention"}`}>{feedFresh && current?.liveCall ? "VALID SIGNAL" : "NO VALID SIGNAL"}</span>
+          </div>
+          <div className="schedule-timeline">
+            <div className="schedule-item">
+              <span>Current window</span>
+              <strong>{contract ? windowNameByEnd(contract.closeTime) : "No active contract"}</strong>
+              <small>{contract ? `closes in ${minutesText(contract.closeTime)}` : "Window time unavailable"}</small>
+            </div>
+            <div className="schedule-item">
+              <span>Next scheduled call</span>
+              <strong>{upcomingLock?.lockedCall ? `LOCKED · ${upcomingLock.revisedCall ?? upcomingLock.lockedCall}` : upcomingLock?.missed ? "MISSED" : upcomingLock?.awaitingStrike ? "WAITING FOR STRIKE" : "NOT LOCKED"}</strong>
+              <small>{upcoming?.openTime ? `${now < Date.parse(upcoming.openTime) ? "opens in" : "opened"} ${countdownText(upcoming.openTime, now)}` : "Open time unknown"} · strike {upcomingStrike}</small>
+            </div>
+            <div className="schedule-item">
+              <span>Last settlement</span>
+              <strong>{lastSettlement ? "UNVERIFIED · user-entered" : "No settled records"}</strong>
+              <small>{lastSettlement ? `${lastSettlement.ticker} · ${dateTime(lastSettlement.at)}` : "Official results are not yet recorded here"}</small>
+            </div>
+          </div>
+          <div className="data-note schedule-note">
+            A saved lock remains visible after reload. New locks are created only while this desk is running; a closed or suspended tab is not guaranteed to lock in the background. Missing or stale feed data is never treated as a valid signal.
+          </div>
+          {upcoming && <div className="schedule-current" aria-label="Upcoming window details">
+            <span>Upcoming call status</span>
+            <strong data-testid="upcoming-call">{upcomingCall}</strong>
+            <span>Official strike</span>
+            <strong data-testid="upcoming-strike">{upcomingStrike}</strong>
+          </div>}
+        </section>
+
         {displayErrors.length > 0 && (
           <div className="error-banner" role="alert">
             <div><strong>Feed check needs attention</strong>{displayErrors.join(" · ")}<br />Any missing market or spot data is intentionally left blank.</div>
@@ -343,18 +504,6 @@ function App() {
                   </div>
                 </> : <div className="placeholder"><div className="placeholder-mark">—</div>No active 15-minute contract was returned by the live feed.<br />The desk will keep checking; no market terms are inferred.<br />Kraken spot: {isFreshSpot(bundle) ? money(bundle?.spot?.price) : "Unavailable"}</div>}
               </section>
-              {upcoming && <section className="panel" data-testid="upcoming-window">
-                <div className="panel-head"><div><div className="panel-title">Next 15-minute window</div><div className="panel-kicker">Official strike only</div></div><span className="window-badge">NEXT</span></div>
-                <div className="contract-body">
-                  <div className="contract-name-row"><div><div className="contract-name">Upcoming contract</div><div className="ticker">{upcoming.ticker}</div></div><div className="subtle-label">{upcoming.openTime ? `OPENS ${dateTime(upcoming.openTime)}` : "OPEN TIME UNKNOWN"}</div></div>
-                  <div className="contract-metrics">
-                    <div className="metric"><div className="metric-label">Official strike</div><div className="metric-value" data-testid="upcoming-strike">{upcomingStrike}</div></div>
-                    <div className="metric"><div className="metric-label">Call</div><div className="metric-value" data-testid="upcoming-call">{upcomingCall}</div></div>
-                  </div>
-                  <div className="data-note">{upcomingCall === "no call" ? "No official floor_strike yet. No call and no strike." : upcomingCall === "MISSED" ? "The strike posted while this desk was not able to lock. No call was back-filled." : "Locked on the poll that first saw the official strike."}</div>
-                </div>
-              </section>}
-
               <section className="panel">
                 <div className="panel-head"><div><div className="panel-title">{feedFresh ? "Live read" : "Read · STALE"}</div><div className="panel-kicker">Heuristic signal · not a forecast</div></div>{current && !missed && <span className={`action-pill ${current.action.toLowerCase().replace("_", "-")}`}>{current.action.replace("_", " ")}</span>}</div>
                 {current && (missed || current.liveCall || current.actionWhy) ? <div className="signal-layout">
@@ -422,16 +571,28 @@ function App() {
           </div>
         )}
 
-        {tab === "journal" && <section className="panel table-panel reveal">
-          <div className="history-heading"><div><div className="panel-title">Directional journal</div><div className="panel-kicker">Immutable calls · browser-local records</div></div><button className="button-secondary" onClick={() => { syncLocalRows(); void refresh(true); }}>Refresh records</button></div>
-          {journal.length === 0 ? <div className="placeholder"><div className="placeholder-mark">—</div>No directional calls have been locked yet.<br />A call recorded on the desk will appear here and cannot be rewritten.</div> : <div className="table-wrap"><table className="data-table"><thead><tr><th>Window</th><th>Locked at</th><th>Call</th><th>Confidence</th><th>Start spot</th><th>Strike</th><th>Outcome</th><th>Result</th></tr></thead><tbody>{journal.map((row) => <tr key={row.windowId}><td className="table-primary">{row.ticker}<br /><span style={{ color: "#8a958e" }}>{dateTime(row.closeTime)}</span></td><td>{dateTime(row.lockedAt)}</td><td className={row.missed ? "" : row.lockedCall === "UP" || row.lockedCall === "AT STRIKE" ? "result-good" : "result-bad"}>{row.awaitingStrike ? "no call" : row.missed ? "MISSED" : row.revisedCall ? `${row.lockedCall} → ${row.revisedCall}` : row.lockedCall}{row.revision ? <div>Reason: {row.revision.reason}</div> : null}{row.revisionRefusal ? <div>Second change refused</div> : null}</td><td>{row.confidence}%</td><td>{row.awaitingStrike ? "—" : money(row.startPx)}</td><td>{row.awaitingStrike || row.strike == null ? "—" : money(row.strike)}</td><td>{row.outcome ?? (row.settledAt ? "—" : "Pending")}</td><td className={row.hit === true ? "result-good" : row.hit === false ? "result-bad" : ""}>{row.hit == null ? "—" : row.hit ? "Correct" : "Miss"}</td></tr>)}</tbody></table></div>}
-          <div className="data-note" style={{ padding: "14px 20px" }}>Saved to local browser storage only. Clearing browser data removes this journal.</div>
-        </section>}
+        {tab === "journal" && <div className="column reveal">
+          {historyControls}
+          {recordFilter !== "paper" && <section className="panel table-panel">
+            <div className="history-heading">
+              <div><div className="panel-title">Directional journal</div><div className="panel-kicker">Immutable calls · browser-local records</div></div>
+              <button className="button-secondary" onClick={() => { syncLocalRows(); void refresh(true); }}>Refresh records</button>
+            </div>
+            {visibleJournal.length === 0 ? <div className="placeholder"><div className="placeholder-mark">—</div>{recordFilter === "verification" ? "No calls currently need verification." : recordFilter === "scheduled" ? "No scheduled call records are saved." : "No directional calls have been locked yet."}<br />Missing or manual results remain clearly unverified.</div> : <div className="table-wrap"><table className="data-table"><thead><tr><th>Window</th><th>Locked at</th><th>Call</th><th>Confidence</th><th>Start spot</th><th>Strike</th><th>Outcome</th><th>Result</th><th>Verification</th></tr></thead><tbody>{visibleJournal.map((row) => <tr key={row.windowId}><td className="table-primary">{row.ticker}<br /><span style={{ color: "#8a958e" }}>{dateTime(row.closeTime)}</span></td><td>{dateTime(row.lockedAt)}</td><td className={row.missed ? "" : row.lockedCall === "UP" || row.lockedCall === "AT STRIKE" ? "result-good" : "result-bad"}>{row.awaitingStrike ? "no call" : row.missed ? "MISSED" : row.revisedCall ? `${row.lockedCall} → ${row.revisedCall}` : row.lockedCall}{row.revision ? <div>Reason: {row.revision.reason}</div> : null}{row.revisionRefusal ? <div>Second change refused</div> : null}</td><td>{row.confidence}%</td><td>{row.awaitingStrike ? "—" : money(row.startPx)}</td><td>{row.awaitingStrike || row.strike == null ? "—" : money(row.strike)}</td><td>{row.outcome ?? (row.settledAt ? "—" : "Pending")}</td><td className={row.hit === true ? "result-good" : row.hit === false ? "result-bad" : ""}>{row.hit == null ? "—" : row.hit ? "Correct" : "Miss"}</td><td>{row.settledAt ? "UNVERIFIED · manual" : row.missed || row.awaitingStrike ? "NO VALID SIGNAL" : "Pending"}</td></tr>)}</tbody></table></div>}
+            <div className="data-note" style={{ padding: "14px 20px" }}>Saved to local browser storage only. Clearing browser data removes this journal.</div>
+          </section>}
+          {(recordFilter === "all" || recordFilter === "paper" || recordFilter === "verification") && <section className="panel table-panel">
+            <div className="history-heading"><div><div className="panel-title">Paper trades</div><div className="panel-kicker">Simulated positions · browser-local records</div></div></div>
+            {visibleTrades.length === 0 ? <div className="placeholder"><div className="placeholder-mark">—</div>{recordFilter === "verification" ? "No settled paper trades need verification." : "No paper positions recorded."}</div> : <div className="table-wrap"><table className="data-table"><thead><tr><th>Window</th><th>Opened</th><th>Side</th><th>Size</th><th>Entry ask</th><th>Strike</th><th>Status</th><th>End price</th><th>Paper P&amp;L</th><th>Verification</th></tr></thead><tbody>{visibleTrades.map((trade) => <tr key={trade.id}><td className="table-primary">{trade.ticker}<br /><span style={{ color: "#8a958e" }}>{trade.market}</span></td><td>{dateTime(trade.openedAt)}</td><td className={trade.side === "YES" ? "result-good" : "result-bad"}>{trade.side}</td><td>{trade.size}</td><td>{trade.entry.toFixed(3)}</td><td>{money(trade.strike)}</td><td>{trade.settledAt ? "Settled" : "Open"}</td><td>{trade.endPx == null ? "—" : money(trade.endPx)}</td><td className={trade.pnl == null ? "" : trade.pnl >= 0 ? "result-good" : "result-bad"}>{trade.pnl == null ? "—" : `${trade.pnl >= 0 ? "+" : ""}${trade.pnl.toFixed(2)}`}</td><td>{trade.settledAt ? "UNVERIFIED · manual" : "Pending"}</td></tr>)}</tbody></table></div>}
+          </section>}
+          <div className="data-note">Browser-local journal and paper trades only. No data is deleted by restore; official Kalshi results are not currently linked to these records.</div>
+        </div>}
 
         {tab === "trades" && <div className="column reveal">
           <section className="panel table-panel">
             <div className="history-heading"><div><div className="panel-title">Paper trade log</div><div className="panel-kicker">Simulated YES / NO positions · no exchange execution</div></div><button className="button-secondary" onClick={() => { syncLocalRows(); void refresh(true); }}>Refresh records</button></div>
-            {trades.length === 0 ? <div className="placeholder"><div className="placeholder-mark">—</div>No paper positions recorded.<br />Paper stays in this browser. A live order is only on Place bet, after you confirm that exact trade and the approval password checks.</div> : <div className="table-wrap"><table className="data-table"><thead><tr><th>Window</th><th>Opened</th><th>Side</th><th>Size</th><th>Entry ask</th><th>Strike</th><th>Status</th><th>End price</th><th>Paper P&amp;L</th></tr></thead><tbody>{trades.map((trade) => <tr key={trade.id}><td className="table-primary">{trade.ticker}<br /><span style={{ color: "#8a958e" }}>{trade.market}</span></td><td>{dateTime(trade.openedAt)}</td><td className={trade.side === "YES" ? "result-good" : "result-bad"}>{trade.side}</td><td>{trade.size}</td><td>{trade.entry.toFixed(3)}</td><td>{money(trade.strike)}</td><td>{trade.settledAt ? "Settled" : "Open"}</td><td>{trade.endPx == null ? "—" : money(trade.endPx)}</td><td className={trade.pnl == null ? "" : trade.pnl >= 0 ? "result-good" : "result-bad"}>{trade.pnl == null ? "—" : `${trade.pnl >= 0 ? "+" : ""}${trade.pnl.toFixed(2)}`}</td></tr>)}</tbody></table></div>}
+            {historyControls}
+            {visibleTrades.length === 0 ? <div className="placeholder"><div className="placeholder-mark">—</div>{recordFilter === "scheduled" ? "Paper trades are not scheduled call records." : recordFilter === "verification" ? "No settled paper trades need verification." : "No paper positions recorded."}<br />Paper stays in this browser. A live order is only on Place bet, after you confirm that exact trade and the approval password checks.</div> : <div className="table-wrap"><table className="data-table"><thead><tr><th>Window</th><th>Opened</th><th>Side</th><th>Size</th><th>Entry ask</th><th>Strike</th><th>Status</th><th>End price</th><th>Paper P&amp;L</th><th>Verification</th></tr></thead><tbody>{visibleTrades.map((trade) => <tr key={trade.id}><td className="table-primary">{trade.ticker}<br /><span style={{ color: "#8a958e" }}>{trade.market}</span></td><td>{dateTime(trade.openedAt)}</td><td className={trade.side === "YES" ? "result-good" : "result-bad"}>{trade.side}</td><td>{trade.size}</td><td>{trade.entry.toFixed(3)}</td><td>{money(trade.strike)}</td><td>{trade.settledAt ? "Settled" : "Open"}</td><td>{trade.endPx == null ? "—" : money(trade.endPx)}</td><td className={trade.pnl == null ? "" : trade.pnl >= 0 ? "result-good" : "result-bad"}>{trade.pnl == null ? "—" : `${trade.pnl >= 0 ? "+" : ""}${trade.pnl.toFixed(2)}`}</td><td>{trade.settledAt ? "UNVERIFIED · manual" : "Pending"}</td></tr>)}</tbody></table></div>}
             <div className="data-note" style={{ padding: "14px 20px" }}>Paper records and settlements exist only in this browser. No funds, orders, or exchange accounts are involved.</div>
           </section>
           <section className="panel">

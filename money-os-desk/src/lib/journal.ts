@@ -2,8 +2,8 @@ import type { CoreLock, PaperTrade } from "./types";
 import { settleCore } from "./signal-lock";
 import { settlePaperTrade } from "./paper";
 
-const LOCK_KEY = "moneyos.btc.journal.v1";
-const TRADE_KEY = "moneyos.btc.trades.v1";
+export const LOCK_KEY = "moneyos.btc.journal.v1";
+export const TRADE_KEY = "moneyos.btc.trades.v1";
 const CUSTOM_REF_KEY = "moneyos.btc.customRef";
 
 function canUseStorage(): boolean {

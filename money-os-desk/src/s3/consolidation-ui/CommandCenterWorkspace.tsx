@@ -4,7 +4,7 @@ import "./command-center-workspace.css";
 
 export type WorkspaceModuleStatus = "Available" | "Offline" | "Planned" | "Not connected";
 export type WorkspaceIntegrationStatus = "Configured" | "Not configured" | "Hosting active" | "Unavailable";
-export type ExistingTarget = "money-desk" | "sports-analyzer" | "kalshi" | "orders";
+export type ExistingTarget = "money-desk" | "sports-analyzer" | "kalshi" | "orders" | "journal" | "paper-trades";
 export type CommandTarget = ExistingTarget | "home" | "modules" | "integrations" | "architecture";
 export type PreviewCategory = "internal" | "external" | "financial" | "unsupported";
 export type PreviewStatus = "pending" | "confirmed" | "declined" | "blocked" | "expired";
@@ -40,6 +40,30 @@ export type WorkspaceStatusSnapshot = {
   architecture: WorkspaceArchitecture;
 };
 
+export type WorkspaceScanSnapshot = {
+  finishedAt?: string;
+  stale?: boolean;
+  pass?: unknown[];
+  watch?: unknown[];
+  errors?: string[];
+};
+
+export type WorkspaceNextAction = {
+  title: string;
+  detail: string;
+  label: string;
+};
+
+export type WorkspaceMoneyBotSnapshot = {
+  feedStatus: "connecting" | "live" | "stale";
+  hasActionableSignal: boolean;
+  currentCallLocked: boolean;
+  currentCallMissed: boolean;
+  paperReady: boolean;
+  openPaperTrades: number;
+  unverifiedSettlements: number;
+};
+
 export type CommandPreview = {
   id: string;
   createdAt: string;
@@ -55,11 +79,19 @@ export type CommandPreview = {
 
 export type CommandCenterWorkspaceProps = {
   snapshot: WorkspaceStatusSnapshot | null;
+  moneyBot: WorkspaceMoneyBotSnapshot;
+  scan: WorkspaceScanSnapshot | null;
+  scanBusy: boolean;
+  scanMessage: string;
+  nextAction: WorkspaceNextAction;
   history: readonly CommandPreview[];
   pendingPreview: CommandPreview | null;
   busy: boolean;
   error: string | null;
   onRefresh: () => void;
+  onRunScan: () => void;
+  onNextAction: () => void;
+  onBackupJournal: () => void;
   onPreview: (text: string) => void;
   onConfirm: (id: string) => Promise<CommandPreview | null>;
   onDecline: (id: string) => Promise<CommandPreview | null>;
@@ -173,11 +205,19 @@ function CommandPreviewCard({
 
 export function CommandCenterWorkspace({
   snapshot,
+  moneyBot,
+  scan,
+  scanBusy,
+  scanMessage,
+  nextAction,
   history,
   pendingPreview,
   busy,
   error,
   onRefresh,
+  onRunScan,
+  onNextAction,
+  onBackupJournal,
   onPreview,
   onConfirm,
   onDecline,
@@ -295,6 +335,49 @@ export function CommandCenterWorkspace({
 
         {view === "home" && (
           <>
+            {group === "money-bot" && (
+              <section className="ccw-next-action" aria-label="Next action">
+                <div className="ccw-next-copy">
+                  <div className="ccw-eyebrow">Next action</div>
+                  <h2>{nextAction.title}</h2>
+                  <p>{nextAction.detail}</p>
+                  {scanMessage && <p className="ccw-next-message" role="status">{scanMessage}</p>}
+                </div>
+                <button
+                  type="button"
+                  className="ccw-button ccw-button-primary"
+                  onClick={onNextAction}
+                  disabled={scanBusy && nextAction.label.includes("Scanning")}
+                >
+                  {nextAction.label}
+                </button>
+              </section>
+            )}
+            {group === "money-bot" && (
+              <section className="ccw-workflow" aria-label="Money Bot workflow">
+                <div className="ccw-workflow-step">
+                  <span>01 · Research</span>
+                  <strong>{scan?.finishedAt ? `${(scan.pass ?? []).length} PASS · ${(scan.watch ?? []).length} WATCH` : "No completed scan"}</strong>
+                  <button type="button" className="ccw-button ccw-compact" onClick={onRunScan} disabled={scanBusy}>{scanBusy ? "Scanning…" : "Run market scan"}</button>
+                </div>
+                <div className="ccw-workflow-step">
+                  <span>02 · Review</span>
+                  <strong>{moneyBot.feedStatus === "live" ? (moneyBot.currentCallMissed ? "Missed · no signal backfilled" : moneyBot.currentCallLocked ? "Call already locked" : moneyBot.hasActionableSignal ? "Fresh call available" : "No valid signal") : "Feed is not fresh"}</strong>
+                  <button type="button" className="ccw-button ccw-compact" onClick={() => onOpenExisting("money-desk")}>Review BTC signal</button>
+                </div>
+                <div className="ccw-workflow-step">
+                  <span>03 · Paper</span>
+                  <strong>{moneyBot.openPaperTrades ? `${moneyBot.openPaperTrades} open position${moneyBot.openPaperTrades === 1 ? "" : "s"}` : moneyBot.paperReady ? "Paper entry available" : "Waiting for valid inputs"}</strong>
+                  <button type="button" className="ccw-button ccw-compact" onClick={() => onOpenExisting(moneyBot.openPaperTrades ? "paper-trades" : "money-desk")}>
+                    {moneyBot.openPaperTrades ? "Review paper log" : "Open paper entry"}
+                  </button>
+                </div>
+                <div className="ccw-workflow-backup">
+                  <span>Browser-local records · export before clearing browser data</span>
+                  <button type="button" className="ccw-button ccw-compact" onClick={onBackupJournal}>Backup Journal</button>
+                </div>
+              </section>
+            )}
             <section className="ccw-overview">
               <div className="ccw-overview-copy">
                 <div className="ccw-eyebrow">{groupLabel} / Operating picture</div>
@@ -308,10 +391,10 @@ export function CommandCenterWorkspace({
               </div>
             </section>
 
-            <div className="ccw-section-head"><h2>{groupLabel} modules</h2><span>{snapshot ? `${groupModules.length} supplied records` : "Waiting for status snapshot"}</span></div>
+            <div className="ccw-section-head"><h2>{groupLabel} available modules</h2><span>{snapshot ? `${groupModules.filter((module) => module.status === "Available").length} available` : "Waiting for status snapshot"}</span></div>
             <section className="ccw-module-list" aria-label={`${groupLabel} modules`}>
               {!snapshot ? <><div className="ccw-skeleton" /><div className="ccw-skeleton" /><div className="ccw-skeleton" /></> :
-                orderedModules.length ? orderedModules.map((module, index) => (
+                orderedModules.filter((module) => module.status === "Available").length ? orderedModules.filter((module) => module.status === "Available").map((module, index) => (
                   <article className="ccw-module" key={module.id}>
                     <span className="ccw-index">{String(index + 1).padStart(2, "0")}</span>
                     <div><div className="ccw-module-name">{module.name}</div><div className="ccw-module-copy">{module.purpose}</div></div>
@@ -321,8 +404,23 @@ export function CommandCenterWorkspace({
                       {module.supportedTarget && <button type="button" className="ccw-button ccw-compact ccw-launch" onClick={() => onOpenExisting(module.supportedTarget!)}>Open {module.name}</button>}
                     </div>
                   </article>
-                )) : <div className="ccw-empty">No module records for {groupLabel} were supplied in the current status snapshot. No connected capability is claimed.</div>}
+                )) : <div className="ccw-empty">No available module records for {groupLabel} were supplied in the current status snapshot.</div>}
             </section>
+            {snapshot && orderedModules.some((module) => module.status !== "Available") && (
+              <details className="ccw-planned-drawer">
+                <summary>Not connected / planned <span>{orderedModules.filter((module) => module.status !== "Available").length}</span></summary>
+                <section className="ccw-module-list" aria-label="Not connected or planned modules">
+                  {orderedModules.filter((module) => module.status !== "Available").map((module, index) => (
+                    <article className="ccw-module" key={module.id}>
+                      <span className="ccw-index">{String(index + 1).padStart(2, "0")}</span>
+                      <div><div className="ccw-module-name">{module.name}</div><div className="ccw-module-copy">{module.purpose}</div></div>
+                      <Status value={module.status} />
+                      <div className="ccw-row-actions"><button type="button" className="ccw-button ccw-compact" onClick={() => showModule(module.id)}>Details</button></div>
+                    </article>
+                  ))}
+                </section>
+              </details>
+            )}
             <div className="ccw-footer">Working status is supplied by the parent application. Planned, offline, and unconnected modules are not launch claims.</div>
           </>
         )}
