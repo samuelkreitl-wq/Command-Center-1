@@ -310,3 +310,509 @@ export const ListActivityEventsResponseItem = zod.object({
 export const ListActivityEventsResponse = zod.array(ListActivityEventsResponseItem)
 
 
+/**
+ * @summary Read the authenticated user's BTC15 trade and evidence ledger
+ */
+export const GetBtc15LedgerResponse = zod.object({
+  "trades": zod.array(zod.object({
+  "id": zod.number(),
+  "tradeId": zod.string(),
+  "marketTicker": zod.string(),
+  "windowId": zod.string(),
+  "state": zod.enum(['decision', 'executed', 'settled', 'hard-stopped']),
+  "decisionSide": zod.enum(['UP', 'DOWN', 'AT_STRIKE', 'NO_DECISION']),
+  "decisionReason": zod.string(),
+  "decisionEvidence": zod.record(zod.string(), zod.unknown()).nullable(),
+  "decisionInputs": zod.record(zod.string(), zod.unknown()).nullable(),
+  "decisionSource": zod.string(),
+  "decisionSourceReference": zod.string().nullable(),
+  "decisionOccurredAt": zod.coerce.date(),
+  "mode": zod.string(),
+  "positionSide": zod.union([zod.literal('YES'),zod.literal('NO'),zod.literal(null)]).nullable(),
+  "quantity": zod.number().nullable(),
+  "entryPriceCents": zod.number().nullable(),
+  "feesCents": zod.number(),
+  "hardStopAt": zod.coerce.date().nullable(),
+  "maxAdverseCents": zod.number().nullable(),
+  "settlementId": zod.string().nullable(),
+  "settlementOutcome": zod.union([zod.literal('YES'),zod.literal('NO'),zod.literal('VOID'),zod.literal(null)]).nullable(),
+  "payoutCents": zod.number().nullable(),
+  "decisionHit": zod.boolean().nullable(),
+  "realizedPnlCents": zod.number().nullable(),
+  "settledAt": zod.coerce.date().nullable(),
+  "createdAt": zod.coerce.date(),
+  "updatedAt": zod.coerce.date()
+})),
+  "events": zod.array(zod.object({
+  "id": zod.number(),
+  "tradeId": zod.string(),
+  "marketTicker": zod.string(),
+  "eventType": zod.string(),
+  "eventKey": zod.string(),
+  "source": zod.string(),
+  "sourceReference": zod.string().nullable(),
+  "payload": zod.record(zod.string(), zod.unknown()),
+  "occurredAt": zod.coerce.date(),
+  "createdAt": zod.coerce.date()
+})),
+  "evidence": zod.object({
+  "settledMarkets": zod.number(),
+  "target": zod.number(),
+  "pendingMarkets": zod.number(),
+  "wins": zod.number(),
+  "complete": zod.boolean(),
+  "winRate": zod.string(),
+  "reason": zod.string()
+}),
+  "hardStop": zod.object({
+  "active": zod.boolean(),
+  "until": zod.coerce.date().nullable(),
+  "reason": zod.string()
+})
+})
+
+
+/**
+ * @summary Evaluate and persist a deterministic BTC15 decision
+ */
+export const createBtc15DecisionBodyTradeIdMax = 160;
+
+export const createBtc15DecisionBodyMarketTickerMax = 100;
+
+export const createBtc15DecisionBodyWindowIdMax = 180;
+
+export const createBtc15DecisionBodyBtcLastMin = 0;
+
+export const createBtc15DecisionBodyActiveStrikeMin = 0;
+
+export const createBtc15DecisionBodyClosesItemMin = 0;
+
+export const createBtc15DecisionBodyClosesMax = 500;
+
+export const createBtc15DecisionBodyMomentumThresholdMin = 0;
+
+export const createBtc15DecisionBodySourceMax = 80;
+
+export const createBtc15DecisionBodySourceReferenceMax = 1000;
+
+
+
+export const CreateBtc15DecisionBody = zod.object({
+  "tradeId": zod.string().min(1).max(createBtc15DecisionBodyTradeIdMax),
+  "marketTicker": zod.string().min(1).max(createBtc15DecisionBodyMarketTickerMax),
+  "windowId": zod.string().min(1).max(createBtc15DecisionBodyWindowIdMax),
+  "dataStatus": zod.enum(['LIVE', 'STALE', 'NO_DATA']),
+  "btcLast": zod.number().min(createBtc15DecisionBodyBtcLastMin),
+  "activeStrike": zod.number().min(createBtc15DecisionBodyActiveStrikeMin),
+  "closes": zod.array(zod.number().min(createBtc15DecisionBodyClosesItemMin)).max(createBtc15DecisionBodyClosesMax),
+  "momentumThreshold": zod.number().min(createBtc15DecisionBodyMomentumThresholdMin).optional(),
+  "source": zod.string().min(1).max(createBtc15DecisionBodySourceMax),
+  "sourceReference": zod.string().max(createBtc15DecisionBodySourceReferenceMax).optional(),
+  "occurredAt": zod.coerce.date().optional()
+})
+
+export const CreateBtc15DecisionResponse = zod.object({
+  "trades": zod.array(zod.object({
+  "id": zod.number(),
+  "tradeId": zod.string(),
+  "marketTicker": zod.string(),
+  "windowId": zod.string(),
+  "state": zod.enum(['decision', 'executed', 'settled', 'hard-stopped']),
+  "decisionSide": zod.enum(['UP', 'DOWN', 'AT_STRIKE', 'NO_DECISION']),
+  "decisionReason": zod.string(),
+  "decisionEvidence": zod.record(zod.string(), zod.unknown()).nullable(),
+  "decisionInputs": zod.record(zod.string(), zod.unknown()).nullable(),
+  "decisionSource": zod.string(),
+  "decisionSourceReference": zod.string().nullable(),
+  "decisionOccurredAt": zod.coerce.date(),
+  "mode": zod.string(),
+  "positionSide": zod.union([zod.literal('YES'),zod.literal('NO'),zod.literal(null)]).nullable(),
+  "quantity": zod.number().nullable(),
+  "entryPriceCents": zod.number().nullable(),
+  "feesCents": zod.number(),
+  "hardStopAt": zod.coerce.date().nullable(),
+  "maxAdverseCents": zod.number().nullable(),
+  "settlementId": zod.string().nullable(),
+  "settlementOutcome": zod.union([zod.literal('YES'),zod.literal('NO'),zod.literal('VOID'),zod.literal(null)]).nullable(),
+  "payoutCents": zod.number().nullable(),
+  "decisionHit": zod.boolean().nullable(),
+  "realizedPnlCents": zod.number().nullable(),
+  "settledAt": zod.coerce.date().nullable(),
+  "createdAt": zod.coerce.date(),
+  "updatedAt": zod.coerce.date()
+})),
+  "events": zod.array(zod.object({
+  "id": zod.number(),
+  "tradeId": zod.string(),
+  "marketTicker": zod.string(),
+  "eventType": zod.string(),
+  "eventKey": zod.string(),
+  "source": zod.string(),
+  "sourceReference": zod.string().nullable(),
+  "payload": zod.record(zod.string(), zod.unknown()),
+  "occurredAt": zod.coerce.date(),
+  "createdAt": zod.coerce.date()
+})),
+  "evidence": zod.object({
+  "settledMarkets": zod.number(),
+  "target": zod.number(),
+  "pendingMarkets": zod.number(),
+  "wins": zod.number(),
+  "complete": zod.boolean(),
+  "winRate": zod.string(),
+  "reason": zod.string()
+}),
+  "hardStop": zod.object({
+  "active": zod.boolean(),
+  "until": zod.coerce.date().nullable(),
+  "reason": zod.string()
+})
+})
+
+
+/**
+ * @summary Record a paper execution against a BTC15 trade identity
+ */
+export const RecordBtc15ExecutionParams = zod.object({
+  "tradeId": zod.coerce.string()
+})
+
+export const recordBtc15ExecutionBodyEventIdMax = 160;
+
+
+export const recordBtc15ExecutionBodyEntryPriceCentsMax = 99;
+
+export const recordBtc15ExecutionBodyFeesCentsMin = 0;
+
+export const recordBtc15ExecutionBodySourceMax = 80;
+
+export const recordBtc15ExecutionBodySourceReferenceMax = 1000;
+
+
+
+export const RecordBtc15ExecutionBody = zod.object({
+  "eventId": zod.string().min(1).max(recordBtc15ExecutionBodyEventIdMax),
+  "side": zod.enum(['YES', 'NO']),
+  "quantity": zod.number().min(1),
+  "entryPriceCents": zod.number().min(1).max(recordBtc15ExecutionBodyEntryPriceCentsMax),
+  "feesCents": zod.number().min(recordBtc15ExecutionBodyFeesCentsMin).optional(),
+  "source": zod.string().min(1).max(recordBtc15ExecutionBodySourceMax),
+  "sourceReference": zod.string().max(recordBtc15ExecutionBodySourceReferenceMax).optional(),
+  "occurredAt": zod.coerce.date().optional()
+})
+
+export const RecordBtc15ExecutionResponse = zod.object({
+  "trades": zod.array(zod.object({
+  "id": zod.number(),
+  "tradeId": zod.string(),
+  "marketTicker": zod.string(),
+  "windowId": zod.string(),
+  "state": zod.enum(['decision', 'executed', 'settled', 'hard-stopped']),
+  "decisionSide": zod.enum(['UP', 'DOWN', 'AT_STRIKE', 'NO_DECISION']),
+  "decisionReason": zod.string(),
+  "decisionEvidence": zod.record(zod.string(), zod.unknown()).nullable(),
+  "decisionInputs": zod.record(zod.string(), zod.unknown()).nullable(),
+  "decisionSource": zod.string(),
+  "decisionSourceReference": zod.string().nullable(),
+  "decisionOccurredAt": zod.coerce.date(),
+  "mode": zod.string(),
+  "positionSide": zod.union([zod.literal('YES'),zod.literal('NO'),zod.literal(null)]).nullable(),
+  "quantity": zod.number().nullable(),
+  "entryPriceCents": zod.number().nullable(),
+  "feesCents": zod.number(),
+  "hardStopAt": zod.coerce.date().nullable(),
+  "maxAdverseCents": zod.number().nullable(),
+  "settlementId": zod.string().nullable(),
+  "settlementOutcome": zod.union([zod.literal('YES'),zod.literal('NO'),zod.literal('VOID'),zod.literal(null)]).nullable(),
+  "payoutCents": zod.number().nullable(),
+  "decisionHit": zod.boolean().nullable(),
+  "realizedPnlCents": zod.number().nullable(),
+  "settledAt": zod.coerce.date().nullable(),
+  "createdAt": zod.coerce.date(),
+  "updatedAt": zod.coerce.date()
+})),
+  "events": zod.array(zod.object({
+  "id": zod.number(),
+  "tradeId": zod.string(),
+  "marketTicker": zod.string(),
+  "eventType": zod.string(),
+  "eventKey": zod.string(),
+  "source": zod.string(),
+  "sourceReference": zod.string().nullable(),
+  "payload": zod.record(zod.string(), zod.unknown()),
+  "occurredAt": zod.coerce.date(),
+  "createdAt": zod.coerce.date()
+})),
+  "evidence": zod.object({
+  "settledMarkets": zod.number(),
+  "target": zod.number(),
+  "pendingMarkets": zod.number(),
+  "wins": zod.number(),
+  "complete": zod.boolean(),
+  "winRate": zod.string(),
+  "reason": zod.string()
+}),
+  "hardStop": zod.object({
+  "active": zod.boolean(),
+  "until": zod.coerce.date().nullable(),
+  "reason": zod.string()
+})
+})
+
+
+/**
+ * @summary Persist a per-trade hard-stop event
+ */
+export const RecordBtc15HardStopParams = zod.object({
+  "tradeId": zod.coerce.string()
+})
+
+export const recordBtc15HardStopBodyEventIdMax = 160;
+
+export const recordBtc15HardStopBodyReasonMax = 1000;
+
+export const recordBtc15HardStopBodyMaxAdverseCentsMin = 0;
+
+export const recordBtc15HardStopBodySourceMax = 80;
+
+export const recordBtc15HardStopBodySourceReferenceMax = 1000;
+
+
+
+export const RecordBtc15HardStopBody = zod.object({
+  "eventId": zod.string().min(1).max(recordBtc15HardStopBodyEventIdMax),
+  "reason": zod.string().min(1).max(recordBtc15HardStopBodyReasonMax),
+  "maxAdverseCents": zod.number().min(recordBtc15HardStopBodyMaxAdverseCentsMin).optional(),
+  "source": zod.string().min(1).max(recordBtc15HardStopBodySourceMax),
+  "sourceReference": zod.string().max(recordBtc15HardStopBodySourceReferenceMax).optional(),
+  "occurredAt": zod.coerce.date().optional()
+})
+
+export const RecordBtc15HardStopResponse = zod.object({
+  "trades": zod.array(zod.object({
+  "id": zod.number(),
+  "tradeId": zod.string(),
+  "marketTicker": zod.string(),
+  "windowId": zod.string(),
+  "state": zod.enum(['decision', 'executed', 'settled', 'hard-stopped']),
+  "decisionSide": zod.enum(['UP', 'DOWN', 'AT_STRIKE', 'NO_DECISION']),
+  "decisionReason": zod.string(),
+  "decisionEvidence": zod.record(zod.string(), zod.unknown()).nullable(),
+  "decisionInputs": zod.record(zod.string(), zod.unknown()).nullable(),
+  "decisionSource": zod.string(),
+  "decisionSourceReference": zod.string().nullable(),
+  "decisionOccurredAt": zod.coerce.date(),
+  "mode": zod.string(),
+  "positionSide": zod.union([zod.literal('YES'),zod.literal('NO'),zod.literal(null)]).nullable(),
+  "quantity": zod.number().nullable(),
+  "entryPriceCents": zod.number().nullable(),
+  "feesCents": zod.number(),
+  "hardStopAt": zod.coerce.date().nullable(),
+  "maxAdverseCents": zod.number().nullable(),
+  "settlementId": zod.string().nullable(),
+  "settlementOutcome": zod.union([zod.literal('YES'),zod.literal('NO'),zod.literal('VOID'),zod.literal(null)]).nullable(),
+  "payoutCents": zod.number().nullable(),
+  "decisionHit": zod.boolean().nullable(),
+  "realizedPnlCents": zod.number().nullable(),
+  "settledAt": zod.coerce.date().nullable(),
+  "createdAt": zod.coerce.date(),
+  "updatedAt": zod.coerce.date()
+})),
+  "events": zod.array(zod.object({
+  "id": zod.number(),
+  "tradeId": zod.string(),
+  "marketTicker": zod.string(),
+  "eventType": zod.string(),
+  "eventKey": zod.string(),
+  "source": zod.string(),
+  "sourceReference": zod.string().nullable(),
+  "payload": zod.record(zod.string(), zod.unknown()),
+  "occurredAt": zod.coerce.date(),
+  "createdAt": zod.coerce.date()
+})),
+  "evidence": zod.object({
+  "settledMarkets": zod.number(),
+  "target": zod.number(),
+  "pendingMarkets": zod.number(),
+  "wins": zod.number(),
+  "complete": zod.boolean(),
+  "winRate": zod.string(),
+  "reason": zod.string()
+}),
+  "hardStop": zod.object({
+  "active": zod.boolean(),
+  "until": zod.coerce.date().nullable(),
+  "reason": zod.string()
+})
+})
+
+
+/**
+ * @summary Record a per-trade max-adverse observation
+ */
+export const RecordBtc15RiskParams = zod.object({
+  "tradeId": zod.coerce.string()
+})
+
+export const recordBtc15RiskBodyEventIdMax = 160;
+
+export const recordBtc15RiskBodyMaxAdverseCentsMin = 0;
+
+export const recordBtc15RiskBodySourceMax = 80;
+
+export const recordBtc15RiskBodySourceReferenceMax = 1000;
+
+
+
+export const RecordBtc15RiskBody = zod.object({
+  "eventId": zod.string().min(1).max(recordBtc15RiskBodyEventIdMax),
+  "maxAdverseCents": zod.number().min(recordBtc15RiskBodyMaxAdverseCentsMin),
+  "source": zod.string().min(1).max(recordBtc15RiskBodySourceMax),
+  "sourceReference": zod.string().max(recordBtc15RiskBodySourceReferenceMax).optional(),
+  "occurredAt": zod.coerce.date().optional()
+})
+
+export const RecordBtc15RiskResponse = zod.object({
+  "trades": zod.array(zod.object({
+  "id": zod.number(),
+  "tradeId": zod.string(),
+  "marketTicker": zod.string(),
+  "windowId": zod.string(),
+  "state": zod.enum(['decision', 'executed', 'settled', 'hard-stopped']),
+  "decisionSide": zod.enum(['UP', 'DOWN', 'AT_STRIKE', 'NO_DECISION']),
+  "decisionReason": zod.string(),
+  "decisionEvidence": zod.record(zod.string(), zod.unknown()).nullable(),
+  "decisionInputs": zod.record(zod.string(), zod.unknown()).nullable(),
+  "decisionSource": zod.string(),
+  "decisionSourceReference": zod.string().nullable(),
+  "decisionOccurredAt": zod.coerce.date(),
+  "mode": zod.string(),
+  "positionSide": zod.union([zod.literal('YES'),zod.literal('NO'),zod.literal(null)]).nullable(),
+  "quantity": zod.number().nullable(),
+  "entryPriceCents": zod.number().nullable(),
+  "feesCents": zod.number(),
+  "hardStopAt": zod.coerce.date().nullable(),
+  "maxAdverseCents": zod.number().nullable(),
+  "settlementId": zod.string().nullable(),
+  "settlementOutcome": zod.union([zod.literal('YES'),zod.literal('NO'),zod.literal('VOID'),zod.literal(null)]).nullable(),
+  "payoutCents": zod.number().nullable(),
+  "decisionHit": zod.boolean().nullable(),
+  "realizedPnlCents": zod.number().nullable(),
+  "settledAt": zod.coerce.date().nullable(),
+  "createdAt": zod.coerce.date(),
+  "updatedAt": zod.coerce.date()
+})),
+  "events": zod.array(zod.object({
+  "id": zod.number(),
+  "tradeId": zod.string(),
+  "marketTicker": zod.string(),
+  "eventType": zod.string(),
+  "eventKey": zod.string(),
+  "source": zod.string(),
+  "sourceReference": zod.string().nullable(),
+  "payload": zod.record(zod.string(), zod.unknown()),
+  "occurredAt": zod.coerce.date(),
+  "createdAt": zod.coerce.date()
+})),
+  "evidence": zod.object({
+  "settledMarkets": zod.number(),
+  "target": zod.number(),
+  "pendingMarkets": zod.number(),
+  "wins": zod.number(),
+  "complete": zod.boolean(),
+  "winRate": zod.string(),
+  "reason": zod.string()
+}),
+  "hardStop": zod.object({
+  "active": zod.boolean(),
+  "until": zod.coerce.date().nullable(),
+  "reason": zod.string()
+})
+})
+
+
+/**
+ * @summary Apply a KXBTC15M settlement once to matching trade identities
+ */
+export const ingestBtc15SettlementBodySettlementIdMax = 200;
+
+export const ingestBtc15SettlementBodyMarketTickerMax = 100;
+
+export const ingestBtc15SettlementBodyPayoutCentsMin = 0;
+export const ingestBtc15SettlementBodyPayoutCentsMax = 100;
+
+export const ingestBtc15SettlementBodySourceMax = 80;
+
+export const ingestBtc15SettlementBodySourceReferenceMax = 1000;
+
+
+
+export const IngestBtc15SettlementBody = zod.object({
+  "settlementId": zod.string().min(1).max(ingestBtc15SettlementBodySettlementIdMax),
+  "marketTicker": zod.string().min(1).max(ingestBtc15SettlementBodyMarketTickerMax),
+  "outcome": zod.enum(['YES', 'NO', 'VOID']),
+  "payoutCents": zod.number().min(ingestBtc15SettlementBodyPayoutCentsMin).max(ingestBtc15SettlementBodyPayoutCentsMax).optional(),
+  "source": zod.string().min(1).max(ingestBtc15SettlementBodySourceMax),
+  "sourceReference": zod.string().max(ingestBtc15SettlementBodySourceReferenceMax).optional(),
+  "occurredAt": zod.coerce.date().optional()
+})
+
+export const IngestBtc15SettlementResponse = zod.object({
+  "trades": zod.array(zod.object({
+  "id": zod.number(),
+  "tradeId": zod.string(),
+  "marketTicker": zod.string(),
+  "windowId": zod.string(),
+  "state": zod.enum(['decision', 'executed', 'settled', 'hard-stopped']),
+  "decisionSide": zod.enum(['UP', 'DOWN', 'AT_STRIKE', 'NO_DECISION']),
+  "decisionReason": zod.string(),
+  "decisionEvidence": zod.record(zod.string(), zod.unknown()).nullable(),
+  "decisionInputs": zod.record(zod.string(), zod.unknown()).nullable(),
+  "decisionSource": zod.string(),
+  "decisionSourceReference": zod.string().nullable(),
+  "decisionOccurredAt": zod.coerce.date(),
+  "mode": zod.string(),
+  "positionSide": zod.union([zod.literal('YES'),zod.literal('NO'),zod.literal(null)]).nullable(),
+  "quantity": zod.number().nullable(),
+  "entryPriceCents": zod.number().nullable(),
+  "feesCents": zod.number(),
+  "hardStopAt": zod.coerce.date().nullable(),
+  "maxAdverseCents": zod.number().nullable(),
+  "settlementId": zod.string().nullable(),
+  "settlementOutcome": zod.union([zod.literal('YES'),zod.literal('NO'),zod.literal('VOID'),zod.literal(null)]).nullable(),
+  "payoutCents": zod.number().nullable(),
+  "decisionHit": zod.boolean().nullable(),
+  "realizedPnlCents": zod.number().nullable(),
+  "settledAt": zod.coerce.date().nullable(),
+  "createdAt": zod.coerce.date(),
+  "updatedAt": zod.coerce.date()
+})),
+  "events": zod.array(zod.object({
+  "id": zod.number(),
+  "tradeId": zod.string(),
+  "marketTicker": zod.string(),
+  "eventType": zod.string(),
+  "eventKey": zod.string(),
+  "source": zod.string(),
+  "sourceReference": zod.string().nullable(),
+  "payload": zod.record(zod.string(), zod.unknown()),
+  "occurredAt": zod.coerce.date(),
+  "createdAt": zod.coerce.date()
+})),
+  "evidence": zod.object({
+  "settledMarkets": zod.number(),
+  "target": zod.number(),
+  "pendingMarkets": zod.number(),
+  "wins": zod.number(),
+  "complete": zod.boolean(),
+  "winRate": zod.string(),
+  "reason": zod.string()
+}),
+  "hardStop": zod.object({
+  "active": zod.boolean(),
+  "until": zod.coerce.date().nullable(),
+  "reason": zod.string()
+})
+})
+
+

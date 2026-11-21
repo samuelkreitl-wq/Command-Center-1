@@ -13,6 +13,7 @@ import CommandCenterPage from '@/pages/command-center';
 import ModulePage from '@/pages/module-page';
 import ArchitecturePage from '@/pages/architecture';
 import ConsolidationPage from '@/pages/consolidation';
+import Btc15LedgerPage from '@/pages/btc15-ledger';
 import {
   Route,
   Redirect,
@@ -85,6 +86,10 @@ function ConsolidationRoute() {
   return <ProtectedRoute><AppShell><ConsolidationPage /></AppShell></ProtectedRoute>;
 }
 
+function Btc15Route() {
+  return <ProtectedRoute><AppShell><Btc15LedgerPage /></AppShell></ProtectedRoute>;
+}
+
 function Router() {
   return (
     // Keep a shared shell (sidebar, navbar) outside the boundary so it
@@ -97,6 +102,7 @@ function Router() {
         <Route path="/command-center" component={CommandCenterRoute} />
         <Route path="/architecture" component={ArchitectureRoute} />
         <Route path="/consolidation" component={ConsolidationRoute} />
+        <Route path="/btc15" component={Btc15Route} />
         <Route path="/:module" component={ModuleRoute} />
         <Route component={NotFound} />
       </Switch>

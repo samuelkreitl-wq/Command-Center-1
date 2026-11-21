@@ -23,6 +23,12 @@ import type {
   ActivityEvent,
   AssistantMessage,
   AssistantMessageInput,
+  Btc15DecisionInput,
+  Btc15ExecutionInput,
+  Btc15HardStopInput,
+  Btc15LedgerSnapshot,
+  Btc15RiskInput,
+  Btc15SettlementInput,
   ConsolidationSource,
   ConsolidationSourceUpdate,
   DashboardSummary,
@@ -1100,4 +1106,439 @@ export function useListActivityEvents<TData = Awaited<ReturnType<typeof listActi
 
 
 
+
+export const getGetBtc15LedgerUrl = () => {
+
+
+
+
+  return `/api/btc15/ledger`
+}
+
+/**
+ * @summary Read the authenticated user's BTC15 trade and evidence ledger
+ */
+export const getBtc15Ledger = async ( options?: Parameters<typeof customFetch>[1]): Promise<Btc15LedgerSnapshot> => {
+
+  return customFetch<Btc15LedgerSnapshot>(getGetBtc15LedgerUrl(),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getGetBtc15LedgerQueryKey = () => {
+    return [
+    `/api/btc15/ledger`
+    ] as const;
+    }
+
+
+export const getGetBtc15LedgerQueryOptions = <TData = Awaited<ReturnType<typeof getBtc15Ledger>>, TError = ErrorType<unknown>>( options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof getBtc15Ledger>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetBtc15LedgerQueryKey();
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getBtc15Ledger>>> = ({ signal }) => getBtc15Ledger({ signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getBtc15Ledger>>, TError, TData> & { queryKey: QueryKey }
+}
+
+export type GetBtc15LedgerQueryResult = NonNullable<Awaited<ReturnType<typeof getBtc15Ledger>>>
+export type GetBtc15LedgerQueryError = ErrorType<unknown>
+
+
+/**
+ * @summary Read the authenticated user's BTC15 trade and evidence ledger
+ */
+
+export function useGetBtc15Ledger<TData = Awaited<ReturnType<typeof getBtc15Ledger>>, TError = ErrorType<unknown>>(
+  options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof getBtc15Ledger>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+
+ ):  UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+
+  const queryOptions = getGetBtc15LedgerQueryOptions(options)
+
+  const query = useQuery(queryOptions) as  UseQueryResult<TData, TError> & { queryKey: QueryKey };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getCreateBtc15DecisionUrl = () => {
+
+
+
+
+  return `/api/btc15/decisions`
+}
+
+/**
+ * @summary Evaluate and persist a deterministic BTC15 decision
+ */
+export const createBtc15Decision = async (btc15DecisionInput: Btc15DecisionInput, options?: Parameters<typeof customFetch>[1]): Promise<Btc15LedgerSnapshot> => {
+
+  return customFetch<Btc15LedgerSnapshot>(getCreateBtc15DecisionUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...options?.headers },
+    body: JSON.stringify(btc15DecisionInput)
+  }
+);}
+
+
+
+
+
+export const getCreateBtc15DecisionMutationOptions = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof createBtc15Decision>>, TError,{data: BodyType<Btc15DecisionInput>}, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof createBtc15Decision>>, TError,{data: BodyType<Btc15DecisionInput>}, TContext> => {
+
+const mutationKey = ['createBtc15Decision'];
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof createBtc15Decision>>, {data: BodyType<Btc15DecisionInput>}> = (props) => {
+          const {data} = props ?? {};
+
+          return  createBtc15Decision(data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type CreateBtc15DecisionMutationResult = NonNullable<Awaited<ReturnType<typeof createBtc15Decision>>>
+    export type CreateBtc15DecisionMutationBody = BodyType<Btc15DecisionInput>
+    export type CreateBtc15DecisionMutationError = ErrorType<void>
+
+    /**
+ * @summary Evaluate and persist a deterministic BTC15 decision
+ */
+export const useCreateBtc15Decision = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof createBtc15Decision>>, TError,{data: BodyType<Btc15DecisionInput>}, TContext>, request?: SecondParameter<typeof customFetch>}
+ ): UseMutationResult<
+        Awaited<ReturnType<typeof createBtc15Decision>>,
+        TError,
+        {data: BodyType<Btc15DecisionInput>},
+        TContext
+      > => {
+      return useMutation(getCreateBtc15DecisionMutationOptions(options));
+    }
+
+export const getRecordBtc15ExecutionUrl = (tradeId: string,) => {
+
+
+
+
+  return `/api/btc15/trades/${tradeId}/execution`
+}
+
+/**
+ * @summary Record a paper execution against a BTC15 trade identity
+ */
+export const recordBtc15Execution = async (tradeId: string,
+    btc15ExecutionInput: Btc15ExecutionInput, options?: Parameters<typeof customFetch>[1]): Promise<Btc15LedgerSnapshot> => {
+
+  return customFetch<Btc15LedgerSnapshot>(getRecordBtc15ExecutionUrl(tradeId),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...options?.headers },
+    body: JSON.stringify(btc15ExecutionInput)
+  }
+);}
+
+
+
+
+
+export const getRecordBtc15ExecutionMutationOptions = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof recordBtc15Execution>>, TError,{tradeId: string;data: BodyType<Btc15ExecutionInput>}, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof recordBtc15Execution>>, TError,{tradeId: string;data: BodyType<Btc15ExecutionInput>}, TContext> => {
+
+const mutationKey = ['recordBtc15Execution'];
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof recordBtc15Execution>>, {tradeId: string;data: BodyType<Btc15ExecutionInput>}> = (props) => {
+          const {tradeId,data} = props ?? {};
+
+          return  recordBtc15Execution(tradeId,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type RecordBtc15ExecutionMutationResult = NonNullable<Awaited<ReturnType<typeof recordBtc15Execution>>>
+    export type RecordBtc15ExecutionMutationBody = BodyType<Btc15ExecutionInput>
+    export type RecordBtc15ExecutionMutationError = ErrorType<void>
+
+    /**
+ * @summary Record a paper execution against a BTC15 trade identity
+ */
+export const useRecordBtc15Execution = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof recordBtc15Execution>>, TError,{tradeId: string;data: BodyType<Btc15ExecutionInput>}, TContext>, request?: SecondParameter<typeof customFetch>}
+ ): UseMutationResult<
+        Awaited<ReturnType<typeof recordBtc15Execution>>,
+        TError,
+        {tradeId: string;data: BodyType<Btc15ExecutionInput>},
+        TContext
+      > => {
+      return useMutation(getRecordBtc15ExecutionMutationOptions(options));
+    }
+
+export const getRecordBtc15HardStopUrl = (tradeId: string,) => {
+
+
+
+
+  return `/api/btc15/trades/${tradeId}/hard-stop`
+}
+
+/**
+ * @summary Persist a per-trade hard-stop event
+ */
+export const recordBtc15HardStop = async (tradeId: string,
+    btc15HardStopInput: Btc15HardStopInput, options?: Parameters<typeof customFetch>[1]): Promise<Btc15LedgerSnapshot> => {
+
+  return customFetch<Btc15LedgerSnapshot>(getRecordBtc15HardStopUrl(tradeId),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...options?.headers },
+    body: JSON.stringify(btc15HardStopInput)
+  }
+);}
+
+
+
+
+
+export const getRecordBtc15HardStopMutationOptions = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof recordBtc15HardStop>>, TError,{tradeId: string;data: BodyType<Btc15HardStopInput>}, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof recordBtc15HardStop>>, TError,{tradeId: string;data: BodyType<Btc15HardStopInput>}, TContext> => {
+
+const mutationKey = ['recordBtc15HardStop'];
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof recordBtc15HardStop>>, {tradeId: string;data: BodyType<Btc15HardStopInput>}> = (props) => {
+          const {tradeId,data} = props ?? {};
+
+          return  recordBtc15HardStop(tradeId,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type RecordBtc15HardStopMutationResult = NonNullable<Awaited<ReturnType<typeof recordBtc15HardStop>>>
+    export type RecordBtc15HardStopMutationBody = BodyType<Btc15HardStopInput>
+    export type RecordBtc15HardStopMutationError = ErrorType<void>
+
+    /**
+ * @summary Persist a per-trade hard-stop event
+ */
+export const useRecordBtc15HardStop = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof recordBtc15HardStop>>, TError,{tradeId: string;data: BodyType<Btc15HardStopInput>}, TContext>, request?: SecondParameter<typeof customFetch>}
+ ): UseMutationResult<
+        Awaited<ReturnType<typeof recordBtc15HardStop>>,
+        TError,
+        {tradeId: string;data: BodyType<Btc15HardStopInput>},
+        TContext
+      > => {
+      return useMutation(getRecordBtc15HardStopMutationOptions(options));
+    }
+
+export const getRecordBtc15RiskUrl = (tradeId: string,) => {
+
+
+
+
+  return `/api/btc15/trades/${tradeId}/risk`
+}
+
+/**
+ * @summary Record a per-trade max-adverse observation
+ */
+export const recordBtc15Risk = async (tradeId: string,
+    btc15RiskInput: Btc15RiskInput, options?: Parameters<typeof customFetch>[1]): Promise<Btc15LedgerSnapshot> => {
+
+  return customFetch<Btc15LedgerSnapshot>(getRecordBtc15RiskUrl(tradeId),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...options?.headers },
+    body: JSON.stringify(btc15RiskInput)
+  }
+);}
+
+
+
+
+
+export const getRecordBtc15RiskMutationOptions = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof recordBtc15Risk>>, TError,{tradeId: string;data: BodyType<Btc15RiskInput>}, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof recordBtc15Risk>>, TError,{tradeId: string;data: BodyType<Btc15RiskInput>}, TContext> => {
+
+const mutationKey = ['recordBtc15Risk'];
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof recordBtc15Risk>>, {tradeId: string;data: BodyType<Btc15RiskInput>}> = (props) => {
+          const {tradeId,data} = props ?? {};
+
+          return  recordBtc15Risk(tradeId,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type RecordBtc15RiskMutationResult = NonNullable<Awaited<ReturnType<typeof recordBtc15Risk>>>
+    export type RecordBtc15RiskMutationBody = BodyType<Btc15RiskInput>
+    export type RecordBtc15RiskMutationError = ErrorType<void>
+
+    /**
+ * @summary Record a per-trade max-adverse observation
+ */
+export const useRecordBtc15Risk = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof recordBtc15Risk>>, TError,{tradeId: string;data: BodyType<Btc15RiskInput>}, TContext>, request?: SecondParameter<typeof customFetch>}
+ ): UseMutationResult<
+        Awaited<ReturnType<typeof recordBtc15Risk>>,
+        TError,
+        {tradeId: string;data: BodyType<Btc15RiskInput>},
+        TContext
+      > => {
+      return useMutation(getRecordBtc15RiskMutationOptions(options));
+    }
+
+export const getIngestBtc15SettlementUrl = () => {
+
+
+
+
+  return `/api/btc15/settlements`
+}
+
+/**
+ * @summary Apply a KXBTC15M settlement once to matching trade identities
+ */
+export const ingestBtc15Settlement = async (btc15SettlementInput: Btc15SettlementInput, options?: Parameters<typeof customFetch>[1]): Promise<Btc15LedgerSnapshot> => {
+
+  return customFetch<Btc15LedgerSnapshot>(getIngestBtc15SettlementUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...options?.headers },
+    body: JSON.stringify(btc15SettlementInput)
+  }
+);}
+
+
+
+
+
+export const getIngestBtc15SettlementMutationOptions = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof ingestBtc15Settlement>>, TError,{data: BodyType<Btc15SettlementInput>}, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof ingestBtc15Settlement>>, TError,{data: BodyType<Btc15SettlementInput>}, TContext> => {
+
+const mutationKey = ['ingestBtc15Settlement'];
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof ingestBtc15Settlement>>, {data: BodyType<Btc15SettlementInput>}> = (props) => {
+          const {data} = props ?? {};
+
+          return  ingestBtc15Settlement(data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type IngestBtc15SettlementMutationResult = NonNullable<Awaited<ReturnType<typeof ingestBtc15Settlement>>>
+    export type IngestBtc15SettlementMutationBody = BodyType<Btc15SettlementInput>
+    export type IngestBtc15SettlementMutationError = ErrorType<void>
+
+    /**
+ * @summary Apply a KXBTC15M settlement once to matching trade identities
+ */
+export const useIngestBtc15Settlement = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof ingestBtc15Settlement>>, TError,{data: BodyType<Btc15SettlementInput>}, TContext>, request?: SecondParameter<typeof customFetch>}
+ ): UseMutationResult<
+        Awaited<ReturnType<typeof ingestBtc15Settlement>>,
+        TError,
+        {data: BodyType<Btc15SettlementInput>},
+        TContext
+      > => {
+      return useMutation(getIngestBtc15SettlementMutationOptions(options));
+    }
 

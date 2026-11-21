@@ -1,7 +1,7 @@
 import { useState, type ReactNode } from 'react';
 import { Link, useLocation } from 'wouter';
 import { useClerk, useUser } from '@clerk/react';
-import { Activity, ArrowUpRight, Command, Menu, Plus, Search, X, Network, Archive } from 'lucide-react';
+import { Activity, ArrowUpRight, Command, Menu, Plus, Search, X, Network, Archive, Bitcoin } from 'lucide-react';
 import { getHealthCheckQueryKey, useHealthCheck } from '@workspace/api-client-react';
 import { MODULES } from '@/lib/command-data';
 
@@ -57,6 +57,9 @@ export function AppShell({ children }: { children: ReactNode }) {
               </Link>
             );
           })}
+          <Link href="/btc15" className={`sidebar-link ${location === '/btc15' ? 'is-active' : ''}`} data-testid="link-btc15-ledger" onClick={() => setMobileOpen(false)}>
+            <span className="nav-glyph"><Bitcoin size={15} /></span><span>BTC15 Ledger</span>{location === '/btc15' && <span className="active-pip" />}
+          </Link>
         </nav>
         <div className="sidebar-label sidebar-label-tools">System maps</div>
         <nav className="sidebar-nav" aria-label="System maps">
@@ -95,7 +98,7 @@ export function AppShell({ children }: { children: ReactNode }) {
           </button>
           <div className="topbar-context">
             <span className="topbar-kicker">Private operations /</span>
-            <span className="topbar-current">{MODULES.find((m) => location === `/${m.key}`)?.label ?? 'Overview'}</span>
+            <span className="topbar-current">{location === '/btc15' ? 'BTC15 Ledger' : MODULES.find((m) => location === `/${m.key}`)?.label ?? 'Overview'}</span>
           </div>
           <div className="topbar-actions">
             <button className="search-trigger" onClick={() => navigate('/ai-assistant')} data-testid="button-open-search">

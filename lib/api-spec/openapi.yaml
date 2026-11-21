@@ -11,6 +11,7 @@ tags:
   - name: dashboard
   - name: items
   - name: assistant
+  - name: btc15
 paths:
   /healthz:
     get:
@@ -227,6 +228,128 @@ paths:
                 type: array
                 items:
                   $ref: "#/components/schemas/ActivityEvent"
+  /btc15/ledger:
+    get:
+      operationId: getBtc15Ledger
+      tags: [btc15]
+      summary: Read the authenticated user's BTC15 trade and evidence ledger
+      responses:
+        "200":
+          description: BTC15 ledger snapshot
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Btc15LedgerSnapshot"
+  /btc15/decisions:
+    post:
+      operationId: createBtc15Decision
+      tags: [btc15]
+      summary: Evaluate and persist a deterministic BTC15 decision
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/Btc15DecisionInput"
+      responses:
+        "201":
+          description: Decision recorded
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Btc15LedgerSnapshot"
+        "409":
+          description: The trade identity already has a different decision
+  /btc15/trades/{tradeId}/execution:
+    post:
+      operationId: recordBtc15Execution
+      tags: [btc15]
+      summary: Record a paper execution against a BTC15 trade identity
+      parameters:
+        - $ref: "#/components/parameters/Btc15TradeId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/Btc15ExecutionInput"
+      responses:
+        "200":
+          description: Execution recorded
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Btc15LedgerSnapshot"
+        "404":
+          description: Trade identity not found
+        "409":
+          description: A hard-stop is active or execution already exists
+  /btc15/trades/{tradeId}/hard-stop:
+    post:
+      operationId: recordBtc15HardStop
+      tags: [btc15]
+      summary: Persist a per-trade hard-stop event
+      parameters:
+        - $ref: "#/components/parameters/Btc15TradeId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/Btc15HardStopInput"
+      responses:
+        "200":
+          description: Hard-stop recorded
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Btc15LedgerSnapshot"
+        "404":
+          description: Trade identity not found
+  /btc15/trades/{tradeId}/risk:
+    post:
+      operationId: recordBtc15Risk
+      tags: [btc15]
+      summary: Record a per-trade max-adverse observation
+      parameters:
+        - $ref: "#/components/parameters/Btc15TradeId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/Btc15RiskInput"
+      responses:
+        "200":
+          description: Risk observation recorded
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Btc15LedgerSnapshot"
+        "404":
+          description: Trade identity not found
+  /btc15/settlements:
+    post:
+      operationId: ingestBtc15Settlement
+      tags: [btc15]
+      summary: Apply a KXBTC15M settlement once to matching trade identities
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/Btc15SettlementInput"
+      responses:
+        "200":
+          description: Settlement applied or recognized as a duplicate
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Btc15LedgerSnapshot"
+        "404":
+          description: No matching BTC15 trade identity found
+        "409":
+          description: The market has already been settled with different data
 components:
   parameters:
     ItemId:
@@ -241,6 +364,12 @@ components:
       required: true
       schema:
         type: number
+    Btc15TradeId:
+      name: tradeId
+      in: path
+      required: true
+      schema:
+        type: string
     ModuleQuery:
       name: module
       in: query
@@ -393,3 +522,147 @@ components:
         details: { type: ["object", "null"], additionalProperties: true }
         createdAt: { type: string, format: date-time }
       required: [id, eventType, entityType, entityId, summary, details, createdAt]
+    Btc15DecisionStatus:
+      type: string
+      enum: [LIVE, STALE, NO_DATA]
+    Btc15Side:
+      type: string
+      enum: [UP, DOWN, AT_STRIKE, NO_DECISION]
+    Btc15TradeState:
+      type: string
+      enum: [decision, executed, settled, hard-stopped]
+    Btc15Trade:
+      type: object
+      properties:
+        id: { type: number }
+        tradeId: { type: string }
+        marketTicker: { type: string }
+        windowId: { type: string }
+        state: { $ref: "#/components/schemas/Btc15TradeState" }
+        decisionSide: { $ref: "#/components/schemas/Btc15Side" }
+        decisionReason: { type: string }
+        decisionEvidence: { type: ["object", "null"], additionalProperties: true }
+        decisionInputs: { type: ["object", "null"], additionalProperties: true }
+        decisionSource: { type: string }
+        decisionSourceReference: { type: ["string", "null"] }
+        decisionOccurredAt: { type: string, format: date-time }
+        mode: { type: string }
+        positionSide: { type: ["string", "null"], enum: [YES, NO, null] }
+        quantity: { type: ["number", "null"] }
+        entryPriceCents: { type: ["number", "null"] }
+        feesCents: { type: number }
+        hardStopAt: { type: ["string", "null"], format: date-time }
+        maxAdverseCents: { type: ["number", "null"] }
+        settlementId: { type: ["string", "null"] }
+        settlementOutcome: { type: ["string", "null"], enum: [YES, NO, VOID, null] }
+        payoutCents: { type: ["number", "null"] }
+        decisionHit: { type: ["boolean", "null"] }
+        realizedPnlCents: { type: ["number", "null"] }
+        settledAt: { type: ["string", "null"], format: date-time }
+        createdAt: { type: string, format: date-time }
+        updatedAt: { type: string, format: date-time }
+      required: [id, tradeId, marketTicker, windowId, state, decisionSide, decisionReason, decisionEvidence, decisionInputs, decisionSource, decisionSourceReference, decisionOccurredAt, mode, positionSide, quantity, entryPriceCents, feesCents, hardStopAt, maxAdverseCents, settlementId, settlementOutcome, payoutCents, decisionHit, realizedPnlCents, settledAt, createdAt, updatedAt]
+    Btc15LedgerEvent:
+      type: object
+      properties:
+        id: { type: number }
+        tradeId: { type: string }
+        marketTicker: { type: string }
+        eventType: { type: string }
+        eventKey: { type: string }
+        source: { type: string }
+        sourceReference: { type: ["string", "null"] }
+        payload: { type: object, additionalProperties: true }
+        occurredAt: { type: string, format: date-time }
+        createdAt: { type: string, format: date-time }
+      required: [id, tradeId, marketTicker, eventType, eventKey, source, sourceReference, payload, occurredAt, createdAt]
+    Btc15Evidence:
+      type: object
+      properties:
+        settledMarkets: { type: number }
+        target: { type: number }
+        pendingMarkets: { type: number }
+        wins: { type: number }
+        complete: { type: boolean }
+        winRate: { type: string }
+        reason: { type: string }
+      required: [settledMarkets, target, pendingMarkets, wins, complete, winRate, reason]
+    Btc15HardStop:
+      type: object
+      properties:
+        active: { type: boolean }
+        until: { type: ["string", "null"], format: date-time }
+        reason: { type: string }
+      required: [active, until, reason]
+    Btc15LedgerSnapshot:
+      type: object
+      properties:
+        trades:
+          type: array
+          items: { $ref: "#/components/schemas/Btc15Trade" }
+        events:
+          type: array
+          items: { $ref: "#/components/schemas/Btc15LedgerEvent" }
+        evidence: { $ref: "#/components/schemas/Btc15Evidence" }
+        hardStop: { $ref: "#/components/schemas/Btc15HardStop" }
+      required: [trades, events, evidence, hardStop]
+    Btc15DecisionInput:
+      type: object
+      properties:
+        tradeId: { type: string, minLength: 1, maxLength: 160 }
+        marketTicker: { type: string, minLength: 1, maxLength: 100 }
+        windowId: { type: string, minLength: 1, maxLength: 180 }
+        dataStatus: { $ref: "#/components/schemas/Btc15DecisionStatus" }
+        btcLast: { type: number, minimum: 0 }
+        activeStrike: { type: number, minimum: 0 }
+        closes:
+          type: array
+          items: { type: number, minimum: 0 }
+          maxItems: 500
+        momentumThreshold: { type: number, minimum: 0 }
+        source: { type: string, minLength: 1, maxLength: 80 }
+        sourceReference: { type: string, maxLength: 1000 }
+        occurredAt: { type: string, format: date-time }
+      required: [tradeId, marketTicker, windowId, dataStatus, btcLast, activeStrike, closes, source]
+    Btc15ExecutionInput:
+      type: object
+      properties:
+        eventId: { type: string, minLength: 1, maxLength: 160 }
+        side: { type: string, enum: [YES, NO] }
+        quantity: { type: number, minimum: 1 }
+        entryPriceCents: { type: number, minimum: 1, maximum: 99 }
+        feesCents: { type: number, minimum: 0 }
+        source: { type: string, minLength: 1, maxLength: 80 }
+        sourceReference: { type: string, maxLength: 1000 }
+        occurredAt: { type: string, format: date-time }
+      required: [eventId, side, quantity, entryPriceCents, source]
+    Btc15HardStopInput:
+      type: object
+      properties:
+        eventId: { type: string, minLength: 1, maxLength: 160 }
+        reason: { type: string, minLength: 1, maxLength: 1000 }
+        maxAdverseCents: { type: number, minimum: 0 }
+        source: { type: string, minLength: 1, maxLength: 80 }
+        sourceReference: { type: string, maxLength: 1000 }
+        occurredAt: { type: string, format: date-time }
+      required: [eventId, reason, source]
+    Btc15RiskInput:
+      type: object
+      properties:
+        eventId: { type: string, minLength: 1, maxLength: 160 }
+        maxAdverseCents: { type: number, minimum: 0 }
+        source: { type: string, minLength: 1, maxLength: 80 }
+        sourceReference: { type: string, maxLength: 1000 }
+        occurredAt: { type: string, format: date-time }
+      required: [eventId, maxAdverseCents, source]
+    Btc15SettlementInput:
+      type: object
+      properties:
+        settlementId: { type: string, minLength: 1, maxLength: 200 }
+        marketTicker: { type: string, minLength: 1, maxLength: 100 }
+        outcome: { type: string, enum: [YES, NO, VOID] }
+        payoutCents: { type: number, minimum: 0, maximum: 100 }
+        source: { type: string, minLength: 1, maxLength: 80 }
+        sourceReference: { type: string, maxLength: 1000 }
+        occurredAt: { type: string, format: date-time }
+      required: [settlementId, marketTicker, outcome, source]

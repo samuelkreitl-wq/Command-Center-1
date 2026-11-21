@@ -10,6 +10,14 @@ import {
   uniqueIndex,
 } from "drizzle-orm/pg-core";
 import { createInsertSchema } from "drizzle-zod";
+export {
+  btc15LedgerEventsTable,
+  btc15MarketSettlementsTable,
+  btc15TradesTable,
+  type Btc15LedgerEvent,
+  type Btc15MarketSettlement,
+  type Btc15Trade,
+} from "./btc15";
 
 export const workspaceItemsTable = pgTable("workspace_items", {
   id: serial("id").primaryKey(),

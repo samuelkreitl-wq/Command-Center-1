@@ -189,6 +189,301 @@ export interface ActivityEvent {
   createdAt: string;
 }
 
+export type Btc15DecisionStatus = typeof Btc15DecisionStatus[keyof typeof Btc15DecisionStatus];
+
+
+export const Btc15DecisionStatus = {
+  LIVE: 'LIVE',
+  STALE: 'STALE',
+  NO_DATA: 'NO_DATA',
+} as const;
+
+export type Btc15Side = typeof Btc15Side[keyof typeof Btc15Side];
+
+
+export const Btc15Side = {
+  UP: 'UP',
+  DOWN: 'DOWN',
+  AT_STRIKE: 'AT_STRIKE',
+  NO_DECISION: 'NO_DECISION',
+} as const;
+
+export type Btc15TradeState = typeof Btc15TradeState[keyof typeof Btc15TradeState];
+
+
+export const Btc15TradeState = {
+  decision: 'decision',
+  executed: 'executed',
+  settled: 'settled',
+  'hard-stopped': 'hard-stopped',
+} as const;
+
+/**
+ * @nullable
+ */
+export type Btc15TradeDecisionEvidence = { [key: string]: unknown } | null;
+
+/**
+ * @nullable
+ */
+export type Btc15TradeDecisionInputs = { [key: string]: unknown } | null;
+
+/**
+ * @nullable
+ */
+export type Btc15TradePositionSide = typeof Btc15TradePositionSide[keyof typeof Btc15TradePositionSide] | null;
+
+
+export const Btc15TradePositionSide = {
+  YES: 'YES',
+  NO: 'NO',
+} as const;
+
+/**
+ * @nullable
+ */
+export type Btc15TradeSettlementOutcome = typeof Btc15TradeSettlementOutcome[keyof typeof Btc15TradeSettlementOutcome] | null;
+
+
+export const Btc15TradeSettlementOutcome = {
+  YES: 'YES',
+  NO: 'NO',
+  VOID: 'VOID',
+} as const;
+
+export interface Btc15Trade {
+  id: number;
+  tradeId: string;
+  marketTicker: string;
+  windowId: string;
+  state: Btc15TradeState;
+  decisionSide: Btc15Side;
+  decisionReason: string;
+  /** @nullable */
+  decisionEvidence: Btc15TradeDecisionEvidence;
+  /** @nullable */
+  decisionInputs: Btc15TradeDecisionInputs;
+  decisionSource: string;
+  /** @nullable */
+  decisionSourceReference: string | null;
+  decisionOccurredAt: string;
+  mode: string;
+  /** @nullable */
+  positionSide: Btc15TradePositionSide;
+  /** @nullable */
+  quantity: number | null;
+  /** @nullable */
+  entryPriceCents: number | null;
+  feesCents: number;
+  /** @nullable */
+  hardStopAt: string | null;
+  /** @nullable */
+  maxAdverseCents: number | null;
+  /** @nullable */
+  settlementId: string | null;
+  /** @nullable */
+  settlementOutcome: Btc15TradeSettlementOutcome;
+  /** @nullable */
+  payoutCents: number | null;
+  /** @nullable */
+  decisionHit: boolean | null;
+  /** @nullable */
+  realizedPnlCents: number | null;
+  /** @nullable */
+  settledAt: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export type Btc15LedgerEventPayload = { [key: string]: unknown };
+
+export interface Btc15LedgerEvent {
+  id: number;
+  tradeId: string;
+  marketTicker: string;
+  eventType: string;
+  eventKey: string;
+  source: string;
+  /** @nullable */
+  sourceReference: string | null;
+  payload: Btc15LedgerEventPayload;
+  occurredAt: string;
+  createdAt: string;
+}
+
+export interface Btc15Evidence {
+  settledMarkets: number;
+  target: number;
+  pendingMarkets: number;
+  wins: number;
+  complete: boolean;
+  winRate: string;
+  reason: string;
+}
+
+export interface Btc15HardStop {
+  active: boolean;
+  /** @nullable */
+  until: string | null;
+  reason: string;
+}
+
+export interface Btc15LedgerSnapshot {
+  trades: Btc15Trade[];
+  events: Btc15LedgerEvent[];
+  evidence: Btc15Evidence;
+  hardStop: Btc15HardStop;
+}
+
+export interface Btc15DecisionInput {
+  /**
+     * @minLength 1
+     * @maxLength 160
+     */
+  tradeId: string;
+  /**
+     * @minLength 1
+     * @maxLength 100
+     */
+  marketTicker: string;
+  /**
+     * @minLength 1
+     * @maxLength 180
+     */
+  windowId: string;
+  dataStatus: Btc15DecisionStatus;
+  /** @minimum 0 */
+  btcLast: number;
+  /** @minimum 0 */
+  activeStrike: number;
+  /**
+     * @maxItems 500
+     * @items.minimum 0
+     */
+  closes: number[];
+  /** @minimum 0 */
+  momentumThreshold?: number;
+  /**
+     * @minLength 1
+     * @maxLength 80
+     */
+  source: string;
+  /** @maxLength 1000 */
+  sourceReference?: string;
+  occurredAt?: string;
+}
+
+export type Btc15ExecutionInputSide = typeof Btc15ExecutionInputSide[keyof typeof Btc15ExecutionInputSide];
+
+
+export const Btc15ExecutionInputSide = {
+  YES: 'YES',
+  NO: 'NO',
+} as const;
+
+export interface Btc15ExecutionInput {
+  /**
+     * @minLength 1
+     * @maxLength 160
+     */
+  eventId: string;
+  side: Btc15ExecutionInputSide;
+  /** @minimum 1 */
+  quantity: number;
+  /**
+     * @minimum 1
+     * @maximum 99
+     */
+  entryPriceCents: number;
+  /** @minimum 0 */
+  feesCents?: number;
+  /**
+     * @minLength 1
+     * @maxLength 80
+     */
+  source: string;
+  /** @maxLength 1000 */
+  sourceReference?: string;
+  occurredAt?: string;
+}
+
+export interface Btc15HardStopInput {
+  /**
+     * @minLength 1
+     * @maxLength 160
+     */
+  eventId: string;
+  /**
+     * @minLength 1
+     * @maxLength 1000
+     */
+  reason: string;
+  /** @minimum 0 */
+  maxAdverseCents?: number;
+  /**
+     * @minLength 1
+     * @maxLength 80
+     */
+  source: string;
+  /** @maxLength 1000 */
+  sourceReference?: string;
+  occurredAt?: string;
+}
+
+export interface Btc15RiskInput {
+  /**
+     * @minLength 1
+     * @maxLength 160
+     */
+  eventId: string;
+  /** @minimum 0 */
+  maxAdverseCents: number;
+  /**
+     * @minLength 1
+     * @maxLength 80
+     */
+  source: string;
+  /** @maxLength 1000 */
+  sourceReference?: string;
+  occurredAt?: string;
+}
+
+export type Btc15SettlementInputOutcome = typeof Btc15SettlementInputOutcome[keyof typeof Btc15SettlementInputOutcome];
+
+
+export const Btc15SettlementInputOutcome = {
+  YES: 'YES',
+  NO: 'NO',
+  VOID: 'VOID',
+} as const;
+
+export interface Btc15SettlementInput {
+  /**
+     * @minLength 1
+     * @maxLength 200
+     */
+  settlementId: string;
+  /**
+     * @minLength 1
+     * @maxLength 100
+     */
+  marketTicker: string;
+  outcome: Btc15SettlementInputOutcome;
+  /**
+     * @minimum 0
+     * @maximum 100
+     */
+  payoutCents?: number;
+  /**
+     * @minLength 1
+     * @maxLength 80
+     */
+  source: string;
+  /** @maxLength 1000 */
+  sourceReference?: string;
+  occurredAt?: string;
+}
+
 export type ModuleQueryParameter = Module;
 
 export type ListItemsParams = {
