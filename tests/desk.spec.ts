@@ -61,6 +61,44 @@ const testIntegrations = [
   checkedAt: new Date().toISOString(),
 }));
 
+async function mockHourlyForecast(page: Page) {
+  const generatedAt = new Date(Date.now() - 5 * 60 * 60_000).toISOString();
+  const latestForecast = {
+    direction: "SIDEWAYS",
+    startPrice: 58731.1,
+    predictedPrice: 58757.91,
+    predictedLow: 57931.66,
+    predictedHigh: 59584.17,
+    targetTime: new Date(Date.now() - 4 * 60 * 60_000).toISOString(),
+    createdAt: generatedAt,
+    mainFactors: ["RSI 48 neutral", "EMA9 below EMA21"],
+    dataSource: "Kraken public REST",
+  };
+  const score = {
+    n: 23,
+    directionalAccuracy: 0.3478,
+    meanAbsoluteErrorPercent: 0.914,
+    rangeHitRate: 0.8261,
+  };
+  await page.route("**/api/desk/hourly-forecast", (route) => route.fulfill({
+    json: {
+      status: "stale",
+      sourceUrl: "https://github.com/samuelkreitl-wq/crypto-hourly-forecaster",
+      dashboardUrl: "https://samuelkreitl-wq.github.io/crypto-hourly-forecaster/",
+      checkedAt: new Date().toISOString(),
+      generatedAt,
+      ageMinutes: 300,
+      staleAfterMinutes: 90,
+      modelVersion: "heuristic-v1",
+      assets: ["BTC", "ETH", "SOL", "HYPE"].map((asset) => ({
+        asset,
+        forecast: latestForecast,
+        metrics: { last24Hours: score, last7Days: { ...score, n: 53, directionalAccuracy: 0.2264 } },
+      })),
+    },
+  }));
+}
+
 async function mockCommandCenter(page: Page) {
   await page.route("**/api/desk/command-center/status", (route) => route.fulfill({
     json: {
@@ -77,6 +115,7 @@ async function mockCommandCenter(page: Page) {
       },
     },
   }));
+  await mockHourlyForecast(page);
 }
 
 async function openMoneyDesk(page: Page) {
@@ -110,6 +149,19 @@ test("Command Center separates working modules from planned and unconnected entr
   await expect(page.getByRole("heading", { name: "Bitcoin Predictor" })).toBeVisible();
   await expect(page.getByText("No connected functionality is claimed.")).toBeVisible();
   await expect(page.getByText("No capabilities were supplied for this module.")).toBeVisible();
+});
+
+test("Money Bot shows the existing hourly forecast and clearly labels stale, weak results", async ({ page }) => {
+  await mockCommandCenter(page);
+  await page.goto("/");
+  const forecast = page.getByRole("region", { name: "Bitcoin hourly forecast", exact: true });
+  await expect(forecast.getByRole("heading", { name: "BTC hourly outlook" })).toBeVisible();
+  await expect(forecast.getByText("STALE", { exact: true })).toBeVisible();
+  await expect(forecast.getByText("Stale forecast — do not treat this as current.")).toBeVisible();
+  await expect(forecast.getByText("34.8%", { exact: true })).toBeVisible();
+  await expect(forecast.getByText("22.6%", { exact: true })).toBeVisible();
+  await forecast.getByRole("button", { name: "ETH", exact: true }).click();
+  await expect(forecast.getByText("ETH · heuristic outlook")).toBeVisible();
 });
 
 test("exactly five primary workspaces keep Bitcoin and Kalshi inside Money Bot", async ({ page }) => {
@@ -408,8 +460,9 @@ test("dashboard scan action runs research and reports its real result", async ({
   const scanResponse = page.waitForResponse((response) => response.url().endsWith("/api/desk/scan") && response.request().method() === "POST");
   await page.getByRole("button", { name: "Run market scan", exact: true }).click();
   expect((await scanResponse).status()).toBe(200);
-  await expect(page.getByRole("status")).toContainText("1 PASS · 2 WATCH");
-  await expect(page.getByRole("status")).toContainText("no order was sent");
+  const scanMessage = page.getByRole("region", { name: "Next action" }).getByRole("status");
+  await expect(scanMessage).toContainText("1 PASS · 2 WATCH");
+  await expect(scanMessage).toContainText("no order was sent");
 });
 
 test("journal backup restores by adding records and labels manual results unverified", async ({ page }) => {

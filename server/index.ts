@@ -13,6 +13,7 @@ import { runScan, serverEdgeFor } from "./scan.js";
 import { startHourlyScanner } from "./scheduler.js";
 import { deskRoot, readHistory, readOrderLog } from "./store.js";
 import { buildCommandCenterStatus, persistCommandCenterStatus, previewCommand, transitionCommand } from "./command-center.js";
+import { loadHourlyForecast } from "./hourly-forecast.js";
 import { readFileSync } from "node:fs";
 
 const HOST = "0.0.0.0";
@@ -63,6 +64,10 @@ export async function handleApi(req: IncomingMessage, res: ServerResponse, env: 
       const status = buildCommandCenterStatus(env);
       persistCommandCenterStatus(deskRoot(env), status);
       send(res, 200, status);
+      return true;
+    }
+    if (req.method === "GET" && url.pathname === "/api/desk/hourly-forecast") {
+      send(res, 200, await loadHourlyForecast());
       return true;
     }
     if (req.method === "POST" && url.pathname === "/api/desk/command-center/preview") {

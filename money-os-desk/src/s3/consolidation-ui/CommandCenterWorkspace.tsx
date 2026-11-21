@@ -1,5 +1,7 @@
 import { useState } from "react";
 import type { FormEvent } from "react";
+import type { HourlyForecastSnapshot } from "../../../../server/hourly-forecast";
+import { HourlyForecastPanel } from "./HourlyForecastPanel";
 import "./command-center-workspace.css";
 
 export type WorkspaceModuleStatus = "Available" | "Offline" | "Planned" | "Not connected";
@@ -81,6 +83,8 @@ export type CommandCenterWorkspaceProps = {
   snapshot: WorkspaceStatusSnapshot | null;
   moneyBot: WorkspaceMoneyBotSnapshot;
   scan: WorkspaceScanSnapshot | null;
+  hourlyForecast: HourlyForecastSnapshot | null;
+  hourlyForecastLoading: boolean;
   scanBusy: boolean;
   scanMessage: string;
   nextAction: WorkspaceNextAction;
@@ -92,6 +96,7 @@ export type CommandCenterWorkspaceProps = {
   onRunScan: () => void;
   onNextAction: () => void;
   onBackupJournal: () => void;
+  onRefreshHourlyForecast: () => void;
   onPreview: (text: string) => void;
   onConfirm: (id: string) => Promise<CommandPreview | null>;
   onDecline: (id: string) => Promise<CommandPreview | null>;
@@ -207,6 +212,8 @@ export function CommandCenterWorkspace({
   snapshot,
   moneyBot,
   scan,
+  hourlyForecast,
+  hourlyForecastLoading,
   scanBusy,
   scanMessage,
   nextAction,
@@ -218,6 +225,7 @@ export function CommandCenterWorkspace({
   onRunScan,
   onNextAction,
   onBackupJournal,
+  onRefreshHourlyForecast,
   onPreview,
   onConfirm,
   onDecline,
@@ -377,6 +385,13 @@ export function CommandCenterWorkspace({
                   <button type="button" className="ccw-button ccw-compact" onClick={onBackupJournal}>Backup Journal</button>
                 </div>
               </section>
+            )}
+            {group === "money-bot" && (
+              <HourlyForecastPanel
+                snapshot={hourlyForecast}
+                loading={hourlyForecastLoading}
+                onRefresh={onRefreshHourlyForecast}
+              />
             )}
             <section className="ccw-overview">
               <div className="ccw-overview-copy">

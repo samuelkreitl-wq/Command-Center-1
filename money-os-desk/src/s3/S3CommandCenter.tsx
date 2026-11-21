@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import type { CommandRecord, CommandCenterStatus } from "../../../server/command-center";
+import type { HourlyForecastSnapshot } from "../../../server/hourly-forecast";
 import { expirePendingCommandHistory, saveCommandRecord } from "../lib/command-center-storage";
 import { downloadJournalBackup } from "../lib/journal-backup";
 import {
@@ -97,6 +98,8 @@ export function S3CommandCenter({ onOpenExisting, moneyBot }: S3CommandCenterPro
   const [history, setHistory] = useState<WorkspaceCommand[]>([]);
   const [pendingPreview, setPendingPreview] = useState<WorkspaceCommand | null>(null);
   const [scan, setScan] = useState<ScanSnapshot | null>(null);
+  const [hourlyForecast, setHourlyForecast] = useState<HourlyForecastSnapshot | null>(null);
+  const [hourlyForecastLoading, setHourlyForecastLoading] = useState(false);
   const [scanBusy, setScanBusy] = useState(false);
   const [scanMessage, setScanMessage] = useState("");
   const [busy, setBusy] = useState(false);
@@ -115,17 +118,36 @@ export function S3CommandCenter({ onOpenExisting, moneyBot }: S3CommandCenterPro
     }
   }, []);
 
+  const refreshHourlyForecast = useCallback(async () => {
+    setHourlyForecastLoading(true);
+    try {
+      setHourlyForecast(await requestJson<HourlyForecastSnapshot>("/api/desk/hourly-forecast"));
+    } catch (cause) {
+      setHourlyForecast({
+        status: "unavailable",
+        sourceUrl: "https://github.com/samuelkreitl-wq/crypto-hourly-forecaster",
+        dashboardUrl: "https://samuelkreitl-wq.github.io/crypto-hourly-forecaster/",
+        checkedAt: new Date().toISOString(),
+        staleAfterMinutes: 90,
+        message: cause instanceof Error ? cause.message : "Hourly forecast could not be loaded.",
+      });
+    } finally {
+      setHourlyForecastLoading(false);
+    }
+  }, []);
+
   useEffect(() => {
     void refresh();
     void requestJson<ScanSnapshot>("/api/desk/scan/latest")
       .then(setScan)
       .catch(() => setScan(null));
+    void refreshHourlyForecast();
     try {
       setHistory(expirePendingCommandHistory().map(mapCommand));
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "Browser command history could not be loaded.");
     }
-  }, [refresh]);
+  }, [refresh, refreshHourlyForecast]);
 
   const runScan = useCallback(async () => {
     setScanBusy(true);
@@ -275,6 +297,8 @@ export function S3CommandCenter({ onOpenExisting, moneyBot }: S3CommandCenterPro
       snapshot={snapshot}
       moneyBot={moneyBot}
       scan={scan}
+      hourlyForecast={hourlyForecast}
+      hourlyForecastLoading={hourlyForecastLoading}
       scanBusy={scanBusy}
       scanMessage={scanMessage}
       nextAction={nextActionView}
@@ -286,6 +310,7 @@ export function S3CommandCenter({ onOpenExisting, moneyBot }: S3CommandCenterPro
       onRunScan={() => void runScan()}
       onNextAction={nextAction.run}
       onBackupJournal={backupJournal}
+      onRefreshHourlyForecast={() => void refreshHourlyForecast()}
       onPreview={(text) => void preview(text)}
       onConfirm={(id) => decide(id, "confirm")}
       onDecline={(id) => decide(id, "decline")}
