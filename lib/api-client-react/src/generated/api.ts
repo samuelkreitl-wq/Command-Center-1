@@ -22,6 +22,7 @@ import type {
 import type {
   ActivityEntry,
   Capability,
+  ExternalForecastSnapshot,
   HealthStatus,
   Integration,
   ListActivityParams,
@@ -750,6 +751,83 @@ export function useListActivity<TData = Awaited<ReturnType<typeof listActivity>>
  ):  UseQueryResult<TData, TError> & { queryKey: QueryKey } {
 
   const queryOptions = getListActivityQueryOptions(params,options)
+
+  const query = useQuery(queryOptions) as  UseQueryResult<TData, TError> & { queryKey: QueryKey };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getGetBitcoinExternalForecastsUrl = () => {
+
+
+
+
+  return `/api/forecasting/bitcoin/external`
+}
+
+/**
+ * @summary Get the consolidated hourly crypto forecast feed
+ */
+export const getBitcoinExternalForecasts = async ( options?: Parameters<typeof customFetch>[1]): Promise<ExternalForecastSnapshot> => {
+
+  return customFetch<ExternalForecastSnapshot>(getGetBitcoinExternalForecastsUrl(),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getGetBitcoinExternalForecastsQueryKey = () => {
+    return [
+    `/api/forecasting/bitcoin/external`
+    ] as const;
+    }
+
+
+export const getGetBitcoinExternalForecastsQueryOptions = <TData = Awaited<ReturnType<typeof getBitcoinExternalForecasts>>, TError = ErrorType<unknown>>( options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof getBitcoinExternalForecasts>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetBitcoinExternalForecastsQueryKey();
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getBitcoinExternalForecasts>>> = ({ signal }) => getBitcoinExternalForecasts({ signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getBitcoinExternalForecasts>>, TError, TData> & { queryKey: QueryKey }
+}
+
+export type GetBitcoinExternalForecastsQueryResult = NonNullable<Awaited<ReturnType<typeof getBitcoinExternalForecasts>>>
+export type GetBitcoinExternalForecastsQueryError = ErrorType<unknown>
+
+
+/**
+ * @summary Get the consolidated hourly crypto forecast feed
+ */
+
+export function useGetBitcoinExternalForecasts<TData = Awaited<ReturnType<typeof getBitcoinExternalForecasts>>, TError = ErrorType<unknown>>(
+  options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof getBitcoinExternalForecasts>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+
+ ):  UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+
+  const queryOptions = getGetBitcoinExternalForecastsQueryOptions(options)
 
   const query = useQuery(queryOptions) as  UseQueryResult<TData, TError> & { queryKey: QueryKey };
 

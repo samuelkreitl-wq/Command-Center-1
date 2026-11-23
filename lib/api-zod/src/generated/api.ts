@@ -167,6 +167,48 @@ export const ListActivityResponse = zod.array(ListActivityResponseItem)
 
 
 /**
+ * @summary Get the consolidated hourly crypto forecast feed
+ */
+export const GetBitcoinExternalForecastsResponse = zod.object({
+  "provider": zod.string(),
+  "sourceRepo": zod.string(),
+  "sourceUrl": zod.url(),
+  "state": zod.enum(['live', 'stale', 'unavailable']),
+  "modelVersion": zod.string().nullable(),
+  "generatedAt": zod.coerce.date().nullable(),
+  "fetchedAt": zod.coerce.date().nullable(),
+  "ageSeconds": zod.number().nullable(),
+  "error": zod.string().nullable(),
+  "assets": zod.array(zod.object({
+  "asset": zod.string(),
+  "forecastId": zod.string(),
+  "modelVersion": zod.string(),
+  "sourceRepo": zod.string(),
+  "sourceUrl": zod.url(),
+  "generatedAt": zod.coerce.date(),
+  "createdAt": zod.coerce.date().nullable(),
+  "forecastHour": zod.string().nullable(),
+  "targetTime": zod.string().nullable(),
+  "startPrice": zod.number(),
+  "predictedPrice": zod.number(),
+  "predictedLow": zod.number(),
+  "predictedHigh": zod.number(),
+  "direction": zod.string(),
+  "confidence": zod.number().nullable(),
+  "dataSource": zod.string(),
+  "metrics": zod.record(zod.string(), zod.object({
+  "n": zod.number().nullable(),
+  "directionalAccuracy": zod.number().nullable(),
+  "maeUsd": zod.number().nullable(),
+  "maePct": zod.number().nullable(),
+  "rangeHitRate": zod.number().nullable()
+})),
+  "fetchedAt": zod.coerce.date()
+}))
+})
+
+
+/**
  * @summary List pluggable integrations and provider states
  */
 export const ListIntegrationsResponseItem = zod.object({

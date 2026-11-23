@@ -142,6 +142,73 @@ export interface Integration {
   providerAgnostic: boolean;
 }
 
+export interface ExternalMetric {
+  /** @nullable */
+  n: number | null;
+  /** @nullable */
+  directionalAccuracy: number | null;
+  /** @nullable */
+  maeUsd: number | null;
+  /** @nullable */
+  maePct: number | null;
+  /** @nullable */
+  rangeHitRate: number | null;
+}
+
+export type ExternalForecastMetrics = {[key: string]: ExternalMetric};
+
+export interface ExternalForecast {
+  asset: string;
+  forecastId: string;
+  modelVersion: string;
+  sourceRepo: string;
+  sourceUrl: string;
+  generatedAt: string;
+  /** @nullable */
+  createdAt: string | null;
+  /** @nullable */
+  forecastHour: string | null;
+  /** @nullable */
+  targetTime: string | null;
+  startPrice: number;
+  predictedPrice: number;
+  predictedLow: number;
+  predictedHigh: number;
+  direction: string;
+  /** @nullable */
+  confidence: number | null;
+  dataSource: string;
+  metrics: ExternalForecastMetrics;
+  fetchedAt: string;
+}
+
+export type ExternalForecastSnapshotState = typeof ExternalForecastSnapshotState[keyof typeof ExternalForecastSnapshotState];
+
+
+export const ExternalForecastSnapshotState = {
+  live: 'live',
+  stale: 'stale',
+  unavailable: 'unavailable',
+} as const;
+
+export interface ExternalForecastSnapshot {
+  provider: string;
+  sourceRepo: string;
+  sourceUrl: string;
+  state: ExternalForecastSnapshotState;
+  /** @nullable */
+  modelVersion: string | null;
+  /** @nullable */
+  generatedAt: string | null;
+  /** @nullable */
+  fetchedAt: string | null;
+  /** @nullable */
+  ageSeconds: number | null;
+  /** @nullable */
+  error: string | null;
+  assets: ExternalForecast[];
+}
+
 export type OverviewLayersItem = {
   name: string;
   role: string;

@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import { AlertTriangle, BrainCircuit, Pause, Play, RefreshCw, RotateCcw, ShieldCheck } from "lucide-react";
+import { getGetBitcoinExternalForecastsQueryKey, useGetBitcoinExternalForecasts } from "@workspace/api-client-react";
 import "./bitcoin-forecasting.css";
 
 type Snapshot = {
@@ -87,7 +88,11 @@ export default function BitcoinForecasting() {
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
   const [eventMarkets, setEventMarkets] = useState<EventSnapshot | null>(null);
-  const [paper, setPaper] = useState<PaperSnapshot | null>(null);
+  const { data: externalForecasts, error: externalQueryError, isLoading: externalLoading } = useGetBitcoinExternalForecasts({
+    query: { queryKey: getGetBitcoinExternalForecastsQueryKey(), refetchInterval: 5 * 60_000 },
+  });
+  const externalError = externalQueryError instanceof Error ? externalQueryError.message : "";
+  const [paper, setPaper] = useState<PaperSnapshot>({} as PaperSnapshot);
   const [paperLoading, setPaperLoading] = useState(true);
   const [paperError, setPaperError] = useState("");
   const [paperBusy, setPaperBusy] = useState(false);
@@ -164,12 +169,10 @@ export default function BitcoinForecasting() {
   useEffect(() => {
     void refresh();
     void refreshEventMarkets();
-    void refreshPaper();
     const timer = window.setInterval(() => void refresh(), 5 * 60_000);
     const marketTimer = window.setInterval(() => void refreshEventMarkets(), 5 * 60_000);
-    const paperTimer = window.setInterval(() => void refreshPaper(true), 30_000);
-    return () => { window.clearInterval(timer); window.clearInterval(marketTimer); window.clearInterval(paperTimer); };
-  }, [refresh, refreshEventMarkets, refreshPaper]);
+    return () => { window.clearInterval(timer); window.clearInterval(marketTimer); };
+  }, [refresh, refreshEventMarkets]);
 
   const latestByHorizon = (horizon: number) => data?.forecasts.find((forecast) => forecast.horizonHours === horizon);
   const acc = (horizon: string) => data?.accuracy[horizon];
@@ -188,6 +191,7 @@ export default function BitcoinForecasting() {
     const y = curveRange === 0 ? 50 : 92 - ((value - curveMin) / curveRange) * 84;
     return `${x},${y}`;
   }).join(" ");
+  const minimumExecutableOrder = paper.config.minimumExecutableOrder;
   return (
     <section className="btc-research">
       <div className="btc-header">
@@ -195,7 +199,48 @@ export default function BitcoinForecasting() {
         <button className="button button-quiet" onClick={() => void refresh()} disabled={loading}><RefreshCw size={15} className={loading ? "btc-spin" : ""} />{loading ? "Refreshing" : "Refresh sources"}</button>
       </div>
       <div className="btc-warning"><AlertTriangle size={16} /><span>Forecasts are experimental, uncalibrated historical-momentum baselines—not trading instructions. The Kalshi 15-minute bot does not consume these outputs.</span></div>
-      <section className="btc-paper" aria-labelledby="btc-paper-title">
+      <section className="btc-card btc-external-feed" aria-labelledby="btc-external-title">
+        <div className="btc-section-title">
+          <div><h2 id="btc-external-title">Consolidated hourly forecast feed</h2><p>Read-only data from the selected crypto forecaster repository. These forecasts remain independent research and do not drive order placement.</p></div>
+          <span className={`btc-external-state ${externalForecasts?.state ?? "unavailable"}`} data-testid="status-external-forecast">
+            {externalForecasts?.state ?? (externalLoading ? "loading" : "unavailable")}
+          </span>
+        </div>
+        <div className="btc-external-provenance">
+          <span>Source <a href={externalForecasts?.sourceUrl ?? "https://github.com/samuelkreitl-wq/crypto-hourly-forecaster"} target="_blank" rel="noreferrer" data-testid="link-hourly-forecaster">samuelkreitl-wq/crypto-hourly-forecaster ↗</a></span>
+          <span>Model <b>{externalForecasts?.modelVersion ?? "Unavailable"}</b></span>
+          <span>Source update <b>{timestamp(externalForecasts?.generatedAt ?? null)}</b></span>
+          <span>Collected here <b>{timestamp(externalForecasts?.fetchedAt ?? null)}</b></span>
+          <span>Forecast age <b>{externalForecasts?.ageSeconds == null ? "Unavailable" : `${Math.floor(externalForecasts.ageSeconds / 60)} min`}</b></span>
+        </div>
+        {(externalError || externalForecasts?.error) && <div className="btc-error" role="status" data-testid="text-external-forecast-error">{externalError || externalForecasts?.error}. Any stored forecasts are shown with their original timestamps and stale status.</div>}
+        {externalForecasts?.assets.length ? <div className="btc-external-grid">
+          {externalForecasts.assets.map((forecast) => {
+            const metrics = forecast.metrics["24h"];
+            return <article className="btc-external-asset" key={forecast.asset} data-testid={`card-external-forecast-${forecast.asset.toLowerCase()}`}>
+              <div className="btc-external-asset-head">
+                <div><strong>{forecast.asset}</strong><span>{forecast.direction}</span></div>
+                <small>v{forecast.modelVersion}</small>
+              </div>
+              <div className="btc-external-prices">
+                <span>Spot<b>{money(forecast.startPrice)}</b></span>
+                <span>Forecast<b>{money(forecast.predictedPrice)}</b></span>
+                <span>Range<b>{money(forecast.predictedLow)} – {money(forecast.predictedHigh)}</b></span>
+              </div>
+              <div className="btc-external-meta">
+                <span>Target <b>{timestamp(forecast.targetTime)}</b></span>
+                <span>Issued <b>{timestamp(forecast.createdAt)}</b></span>
+                <span>24h scored <b>{metrics?.n ?? "—"} · hit {metrics?.directionalAccuracy == null ? "—" : `${(metrics.directionalAccuracy * 100).toFixed(1)}%`}</b></span>
+                <span>24h MAE <b>{metrics?.maePct == null ? "—" : `${metrics.maePct.toFixed(3)}%`}</b></span>
+              </div>
+              <small className="btc-external-source">{forecast.dataSource} · collected {timestamp(forecast.fetchedAt)}</small>
+            </article>;
+          })}
+        </div> : <p className="btc-muted" data-testid="text-external-forecast-empty">{externalLoading ? "Loading the public forecast feed…" : "No verified forecast records are available from the external feed."}</p>}
+      </section>
+      <div className="btc-market-safety"><strong>Live account / order status: not connected.</strong> This Command Center is not verifying a Kalshi account, live orders, fills, cash, or fees, and it will not imply execution from a forecast. Order-placement code from the separate Command-Center-1 repository is not connected here.</div>
+      <div className="btc-market-safety"><strong>Paper-trading workflow retired.</strong> No new simulated BTC/Kalshi orders are generated or shown here. Existing historical simulator records remain stored separately and are not live account activity.</div>
+      {false && <section className="btc-paper" aria-labelledby="btc-paper-title">
         <div className="btc-paper-heading">
           <div>
             <div className="btc-paper-label"><ShieldCheck size={14} /> Isolated simulator · {paper?.label ?? "Paper account"}</div>
@@ -214,9 +259,9 @@ export default function BitcoinForecasting() {
         <div className="btc-paper-banner"><strong>PAPER / SIMULATED ONLY</strong><span>No live execution. Reset clears this simulator account and leaves its engine paused.</span></div>
         {paper && <div className="btc-paper-daily-status">
           <div><strong>Daily testing target / cap</strong><b>{paper.daily.actualTrades} / {paper.daily.targetTrades}</b><span>{paper.daily.remainingCapacity} simulated position{paper.daily.remainingCapacity === 1 ? "" : "s"} of capacity remain for {paper.daily.dateUtc} UTC. This is not a quota; no trades are forced and strategy thresholds are unchanged.</span></div>
-          <div><strong>Minimum executable size</strong><b>{paper.config.minimumExecutableOrder ? paperMoney(paper.config.minimumExecutableOrder.totalCost) : "Unavailable"}</b>
-            <span>{paper.config.minimumExecutableOrder
-              ? `${paper.config.minimumExecutableOrder.contracts} contract · ${paperValue(paper.config.minimumExecutableOrder.side).toUpperCase()} · ${paperValue(paper.config.minimumExecutableOrder.marketId)} · includes one tick (${paperMoney(paper.config.minimumExecutableOrder.slippage)}) and fees (${paperMoney(paper.config.minimumExecutableOrder.fees)}); ${paper.config.minimumExecutableOrder.withinOrderBudget ? "within" : "above"} the per-order budget.`
+          <div><strong>Minimum executable size</strong><b>{minimumExecutableOrder ? paperMoney(minimumExecutableOrder!.totalCost) : "Unavailable"}</b>
+            <span>{minimumExecutableOrder
+              ? `${minimumExecutableOrder!.contracts} contract · ${paperValue(minimumExecutableOrder!.side).toUpperCase()} · ${paperValue(minimumExecutableOrder!.marketId)} · includes one tick (${paperMoney(minimumExecutableOrder!.slippage)}) and fees (${paperMoney(minimumExecutableOrder!.fees)}); ${minimumExecutableOrder!.withinOrderBudget ? "within" : "above"} the per-order budget.`
               : "No fresh, fee-verified one-contract quote is currently available."} {paper.config.minimumOrderNote}</span>
           </div>
         </div>}
@@ -255,8 +300,8 @@ export default function BitcoinForecasting() {
           </div>
           <div className="btc-paper-policy">
             <div><strong>Evaluation protocol</strong><span>First {paperValue(paper.config.trainingDays)} days are training; subsequent records are evaluation.</span></div>
-            <div><strong>Strategy policy</strong><span>{typeof paper.config.strategyPolicy === "string" ? paper.config.strategyPolicy : paperJson(paper.config.strategyPolicy)}</span></div>
-            <div><strong>Candidate universe</strong><span>{typeof paper.config.candidateUniverse === "string" ? paper.config.candidateUniverse : paperJson(paper.config.candidateUniverse)}</span></div>
+            <div><strong>Strategy policy</strong><span>{String(typeof paper.config.strategyPolicy === "string" ? paper.config.strategyPolicy : paperJson(paper.config.strategyPolicy))}</span></div>
+            <div><strong>Candidate universe</strong><span>{String(typeof paper.config.candidateUniverse === "string" ? paper.config.candidateUniverse : paperJson(paper.config.candidateUniverse))}</span></div>
             <p>Prospective selection: top 10 candidates. No historical backtest is represented.</p>
           </div>
           <section className="btc-paper-curve" aria-label="Paper account equity curve">
@@ -341,7 +386,7 @@ export default function BitcoinForecasting() {
             </section>
           </div>
         </>}
-      </section>
+      </section>}
       {error && <div className="btc-error">{error} Existing records remain visible; no missing values are filled in.</div>}
       <div className="btc-top-grid">
         <div className="btc-card btc-price-card"><span className="btc-kicker">Verified benchmark</span><strong>{money(data?.currentPrice ?? null)}</strong><span>{data?.benchmark ?? "Kraken BTC/USD spot"} · observed {timestamp(data?.currentObservedAt ?? null)}</span><small>Source disagreement {data?.disagreementPct == null ? "not available" : `${data.disagreementPct.toFixed(3)}%`} · refreshed {timestamp(data?.refreshedAt ?? null)}</small></div>

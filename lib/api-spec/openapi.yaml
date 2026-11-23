@@ -22,6 +22,8 @@ tags:
     description: Decision and activity ledger
   - name: integrations
     description: Pluggable external providers
+  - name: forecasting
+    description: Research forecasts and scoring
 paths:
   /healthz:
     get:
@@ -166,6 +168,18 @@ paths:
                 type: array
                 items:
                   $ref: "#/components/schemas/ActivityEntry"
+  /forecasting/bitcoin/external:
+    get:
+      operationId: getBitcoinExternalForecasts
+      tags: [forecasting]
+      summary: Get the consolidated hourly crypto forecast feed
+      responses:
+        "200":
+          description: Forecast source status and latest immutable forecast records
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ExternalForecastSnapshot"
   /integrations:
     get:
       operationId: listIntegrations
@@ -285,6 +299,57 @@ components:
         status: { type: string, enum: [connected, available, planned, needs-auth] }
         detail: { type: string }
         providerAgnostic: { type: boolean }
+    ExternalMetric:
+      type: object
+      required: [n, directionalAccuracy, maeUsd, maePct, rangeHitRate]
+      properties:
+        n: { type: ["number", "null"] }
+        directionalAccuracy: { type: ["number", "null"] }
+        maeUsd: { type: ["number", "null"] }
+        maePct: { type: ["number", "null"] }
+        rangeHitRate: { type: ["number", "null"] }
+    ExternalForecast:
+      type: object
+      required: [asset, forecastId, modelVersion, sourceRepo, sourceUrl, generatedAt, createdAt, forecastHour, targetTime, startPrice, predictedPrice, predictedLow, predictedHigh, direction, confidence, dataSource, metrics, fetchedAt]
+      properties:
+        asset: { type: string }
+        forecastId: { type: string }
+        modelVersion: { type: string }
+        sourceRepo: { type: string }
+        sourceUrl: { type: string, format: uri }
+        generatedAt: { type: string, format: date-time }
+        createdAt: { type: ["string", "null"], format: date-time }
+        forecastHour: { type: ["string", "null"] }
+        targetTime: { type: ["string", "null"] }
+        startPrice: { type: number }
+        predictedPrice: { type: number }
+        predictedLow: { type: number }
+        predictedHigh: { type: number }
+        direction: { type: string }
+        confidence: { type: ["number", "null"] }
+        dataSource: { type: string }
+        metrics:
+          type: object
+          additionalProperties:
+            $ref: "#/components/schemas/ExternalMetric"
+        fetchedAt: { type: string, format: date-time }
+    ExternalForecastSnapshot:
+      type: object
+      required: [provider, sourceRepo, sourceUrl, state, modelVersion, generatedAt, fetchedAt, ageSeconds, error, assets]
+      properties:
+        provider: { type: string }
+        sourceRepo: { type: string }
+        sourceUrl: { type: string, format: uri }
+        state: { type: string, enum: [live, stale, unavailable] }
+        modelVersion: { type: ["string", "null"] }
+        generatedAt: { type: ["string", "null"], format: date-time }
+        fetchedAt: { type: ["string", "null"], format: date-time }
+        ageSeconds: { type: ["number", "null"] }
+        error: { type: ["string", "null"] }
+        assets:
+          type: array
+          items:
+            $ref: "#/components/schemas/ExternalForecast"
     Overview:
       type: object
       required: [projectCount, capabilityCount, resourceCount, connectedCount, activeSignal, layers]

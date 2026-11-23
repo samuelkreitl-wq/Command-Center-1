@@ -74,6 +74,50 @@ type Project = {
   updatedAt: string;
 };
 
+type ConsolidatedSource = {
+  name: string;
+  repository: string;
+  url: string;
+  status: "Integrated" | "Source only" | "Superseded";
+  surface: string;
+  detail: string;
+};
+
+const consolidatedSources: ConsolidatedSource[] = [
+  {
+    name: "Command-Center-1",
+    repository: "samuelkreitl-wq/Command-Center-1",
+    url: "https://github.com/samuelkreitl-wq/Command-Center-1",
+    status: "Source only",
+    surface: "BTC forecasting and public market research",
+    detail: "The repository also contains a live order-placement server. That path is not copied, connected, or activated in this workspace.",
+  },
+  {
+    name: "Hourly Crypto Forecaster",
+    repository: "samuelkreitl-wq/crypto-hourly-forecaster",
+    url: "https://github.com/samuelkreitl-wq/crypto-hourly-forecaster",
+    status: "Integrated",
+    surface: "Bitcoin forecasting · read-only feed",
+    detail: "Hourly BTC, ETH, SOL, and HYPE forecasts are shown with the upstream model version, timestamps, and scoring metrics.",
+  },
+  {
+    name: "Kalshi BTC 15-minute bot",
+    repository: "samuelkreitl-wq/kalshi_btc15m_bot",
+    url: "https://github.com/samuelkreitl-wq/kalshi_btc15m_bot",
+    status: "Source only",
+    surface: "Not connected",
+    detail: "Its decision package expects one-minute BRTI data and an active strike. Those inputs are not available here, so no bot decision or order is produced.",
+  },
+  {
+    name: "AlfonzoCore",
+    repository: "samuelkreitl-wq/AlfonzoCore",
+    url: "https://github.com/samuelkreitl-wq/AlfonzoCore",
+    status: "Superseded",
+    surface: "Systems builder and workspace",
+    detail: "The standalone shell uses in-memory demo logs and status. The existing Command Center remains the shared workspace; those demo states are not imported.",
+  },
+];
+
 type ActivityEntry = {
   id: string;
   actor: "S3" | "Fonzie" | "Alfonzo" | "Sofia" | "Workspace";
@@ -1060,7 +1104,25 @@ function LayerCard({ name, role, description, health, count, color }: (typeof la
 }
 
 function ProjectsView({ projects, search, onSearch, onAdd }: { projects: Project[]; search: string; onSearch: (value: string) => void; onAdd: () => void }) {
-  return <><PageHeader eyebrow="Workspace / Registry" title="Projects" description="Every source system has a place. Map, inspect, and promote the strongest parts without losing the original." action={<button className="button button-primary" onClick={onAdd}><Plus size={16} />Add local project</button>} /><div className="toolbar"><div className="field-search"><Search size={16} /><input value={search} onChange={(event) => onSearch(event.target.value)} placeholder="Filter projects, capabilities, sources..." /></div><span className="result-count">{projects.length} sources</span></div><div className="projects-table panel"><div className="table-head"><span>Source system</span><span>Type</span><span>Status</span><span>Capabilities</span><span>Last mapped</span></div>{projects.map((project) => <ProjectTableRow key={project.id} project={project} />)}{projects.length === 0 && <EmptyState title="No matching projects" detail="Try a different search term or add a local project." />}</div></>;
+  return <>
+    <PageHeader eyebrow="Workspace / Registry" title="Projects" description="One Command Center for the selected source projects. Connected data and unconnected code are labeled separately." action={<button className="button button-primary" onClick={onAdd}><Plus size={16} />Add local project</button>} />
+    <section className="consolidated-sources panel" aria-labelledby="consolidated-sources-title">
+      <div className="panel-heading">
+        <div><h2 id="consolidated-sources-title">Consolidation map</h2><p>Selected repositories and how they relate to this workspace. Original repositories remain intact.</p></div>
+        <Github size={18} className="panel-icon" />
+      </div>
+      <div className="consolidated-source-grid">
+        {consolidatedSources.map((source) => <article className="consolidated-source" key={source.repository}>
+          <div className="consolidated-source-heading"><strong>{source.name}</strong><span className={`consolidated-status ${source.status.toLowerCase().replaceAll(" ", "-")}`}>{source.status}</span></div>
+          <p className="consolidated-source-surface">{source.surface}</p>
+          <p>{source.detail}</p>
+          <a href={source.url} target="_blank" rel="noreferrer">{source.repository}<ArrowUpRight size={13} /></a>
+        </article>)}
+      </div>
+    </section>
+    <div className="toolbar"><div className="field-search"><Search size={16} /><input value={search} onChange={(event) => onSearch(event.target.value)} placeholder="Filter projects, capabilities, sources..." /></div><span className="result-count">{projects.length} local records</span></div>
+    <div className="projects-table panel"><div className="table-head"><span>Source system</span><span>Type</span><span>Status</span><span>Capabilities</span><span>Last mapped</span></div>{projects.map((project) => <ProjectTableRow key={project.id} project={project} />)}{projects.length === 0 && <EmptyState title="No matching local projects" detail="The selected repositories are listed above. Add a local project only when you have a verified source." />}</div>
+  </>;
 }
 
 function ProjectRow({ project }: { project: Project }) {

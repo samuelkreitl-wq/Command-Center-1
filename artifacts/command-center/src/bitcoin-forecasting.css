@@ -142,3 +142,20 @@
 @keyframes btc-skeleton { 50% { opacity: .45; } }
 @media(max-width:800px){.btc-top-grid{grid-template-columns:1fr}.btc-header{align-items:flex-start;flex-direction:column}.btc-source-row,.btc-history-row{grid-template-columns:1fr;gap:5px}.btc-accuracy-grid{grid-template-columns:1fr}.btc-section-title{align-items:flex-start;flex-direction:column}.btc-venue-status{grid-template-columns:1fr}.btc-contract-data{grid-template-columns:repeat(2,minmax(0,1fr))}.btc-contract-heading{flex-direction:column}}
 @media(max-width:800px){.btc-paper{padding:14px}.btc-paper-heading{flex-direction:column}.btc-paper-actions{justify-content:flex-start}.btc-paper-daily-status{grid-template-columns:1fr}.btc-paper-balances{grid-template-columns:repeat(2,minmax(0,1fr))}.btc-paper-metric:nth-child(2n){border-right:0}.btc-paper-metric:nth-child(n+3){border-top:1px solid var(--line)}.btc-paper-policy{grid-template-columns:1fr}.btc-paper-policy p{grid-column:auto}.btc-opportunity-facts{grid-template-columns:repeat(2,minmax(0,1fr))}.btc-performance-row{grid-template-columns:1fr 1fr;gap:8px}.btc-paper-records{grid-template-columns:1fr}.btc-reset-panel{grid-template-columns:1fr}.btc-reset-panel .btc-paper-actions{justify-content:flex-start}.btc-curve-observations{grid-template-columns:repeat(2,minmax(0,1fr))}.btc-curve-range{gap:8px}}
+.btc-external-state { border:1px solid var(--line); border-radius:20px; padding:6px 10px; font:9px var(--mono); text-transform:uppercase; }
+.btc-external-state.live { color:#70c69b; border-color:rgba(112,198,155,.24); background:rgba(112,198,155,.06); }
+.btc-external-state.stale,.btc-external-state.unavailable { color:#e2b47a; border-color:rgba(214,173,101,.24); background:rgba(214,173,101,.06); }
+.btc-external-provenance { display:flex; flex-wrap:wrap; gap:7px 18px; color:#7f879b; font-size:10px; }
+.btc-external-provenance b { color:#b4bbc8; font-weight:500; }
+.btc-external-provenance a { color:#9bb7ec; text-decoration:none; }
+.btc-external-grid { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:10px; margin-top:14px; }
+.btc-external-asset { min-width:0; padding:13px; border:1px solid var(--line); border-radius:7px; background:rgba(8,11,16,.27); }
+.btc-external-asset-head,.btc-external-asset-head > div { display:flex; justify-content:space-between; align-items:center; gap:9px; }
+.btc-external-asset-head strong { color:#e0e4ed; font-size:12px; }
+.btc-external-asset-head span { color:#d6ad65; font:9px var(--mono); }
+.btc-external-asset-head small { color:#70798d; font-size:9px; }
+.btc-external-prices,.btc-external-meta { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:8px 12px; margin-top:11px; }
+.btc-external-prices span,.btc-external-meta span { min-width:0; padding-top:7px; border-top:1px solid var(--line); color:#778096; font-size:9px; }
+.btc-external-prices b,.btc-external-meta b { display:block; margin-top:4px; color:#c2c7d6; font-size:10px; font-weight:500; overflow-wrap:anywhere; }
+.btc-external-source { color:#727a8f!important; font-size:9px!important; }
+@media(max-width:800px){.btc-external-grid{grid-template-columns:1fr}}
