@@ -1,5 +1,10 @@
 # Money OS / Command Center
 
+## Truth, accountability, and verification
+- Follow [`docs/SOFIA_TRUTH_ACCOUNTABILITY_EXECUTION.md`](./docs/SOFIA_TRUTH_ACCOUNTABILITY_EXECUTION.md) for every material progress or completion claim. It is subordinate to the existing Constitution and does not make this project canonical or authoritative.
+- Use the directive’s distinct states: planned, attempted, blocked, implemented untested, failed, verified operational, and verified complete. Do not describe work as verified without the required evidence.
+- Surface failures, stale or simulated data, assumptions, blockers, and next actions; keep unresolved work in the existing task/history system rather than silently dropping it.
+
 ## Run
 - Node.js 20, React, TypeScript and Vite. Install with `npm install`.
 - Replit workflow: **Start application**, command `npm run dev`.
