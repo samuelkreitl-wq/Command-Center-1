@@ -129,3 +129,24 @@ export function assessGovernanceClaim(claim: GovernanceClaim): GovernanceAssessm
 export function assessGovernanceClaims(claims: readonly GovernanceClaim[]): GovernanceAssessment[] {
   return claims.map(assessGovernanceClaim);
 }
+
+/**
+ * AlfonzoCore S3 failure rule applied to claims: when the shared activity log is
+ * failing, nothing can be proven to have happened, so no claim may be accepted as
+ * verified. Memory degradation is surfaced as an alert. This only adds checks; it
+ * never accepts a claim the base assessment rejected.
+ */
+export function assessGovernanceClaimWithContinuity(
+  claim: GovernanceClaim,
+  continuity: { logging: "ok" | "failed"; memory: "ok" | "degraded" },
+): GovernanceAssessment {
+  const base = assessGovernanceClaim(claim);
+  const issues = [...base.issues];
+  const alerts = [...base.alerts];
+  if (continuity.logging === "failed") {
+    alerts.push("Degraded: activity logging failed; continuity of history is broken.");
+    if (isVerifiedState(claim.state)) issues.push("Verified claims cannot be accepted while activity logging is failing.");
+  }
+  if (continuity.memory === "degraded") alerts.push("Degraded: shared memory could not be read; context may be incomplete.");
+  return { id: base.id, accepted: issues.length === 0, issues, alerts };
+}

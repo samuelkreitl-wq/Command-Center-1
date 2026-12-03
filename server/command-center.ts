@@ -3,6 +3,8 @@ import { createS3Registry, type S3ModuleStatus, type S3RegistryModule } from "..
 import { decideAce, type AceDecision, type AceDomain } from "./ace.js";
 import { keysConfigured } from "./kalshi-private.js";
 import { appendCommandCenterEvent, readCommandCenterEvents } from "./store.js";
+import { checkContinuity, logCycleEvent, recallDomain, type ContinuityState, type DomainRecall } from "./continuity.js";
+import { routeRequest, type RouteLabel } from "./routing.js";
 
 export type CommandCategory = "internal" | "external" | "financial" | "unsupported";
 export type CommandStatus = "proposed" | "confirmed" | "declined" | "blocked" | "expired";
@@ -30,6 +32,10 @@ export type CommandRecord = {
   resolutionNote?: string;
   /** Absent on records saved before ACE was added. */
   ace?: AceDecision;
+  /** AlfonzoCore routing label (read-only). Absent on older records. */
+  route?: RouteLabel;
+  /** Memory-first cycle result. Absent when no file store was supplied or on older records. */
+  continuity?: { logging: "ok" | "failed"; memory: DomainRecall };
 };
 
 export type IntegrationStatus = {
@@ -51,6 +57,7 @@ export type CommandCenterStatus = {
     localGateway: "not-connected";
     localModels: "not-verified";
     paidAi: "optional-not-invoked";
+    continuity?: ContinuityState;
   };
 };
 
@@ -80,6 +87,7 @@ function integration(
 export function buildCommandCenterStatus(
   env: Record<string, string | undefined> = process.env,
   now = new Date(),
+  root?: string,
 ): CommandCenterStatus {
   const checkedAt = now.toISOString();
   const replitHosting = Boolean(env.REPL_ID || env.REPLIT_DEV_DOMAIN || env.REPLIT_DOMAINS);
@@ -151,6 +159,7 @@ export function buildCommandCenterStatus(
       localGateway: "not-connected",
       localModels: "not-verified",
       paidAi: "optional-not-invoked",
+      ...(root ? { continuity: checkContinuity(root) } : {}),
     },
   };
 }
@@ -226,18 +235,23 @@ function interpretRequest(request: string): Pick<CommandRecord, "interpretation"
   };
 }
 
+const LOGGING_BLOCKER = "Activity logging failed, so this step could not be recorded. Continuity is broken until the log is writable.";
+
 function aceForCommand(
   category: CommandCategory,
   action: string,
   confirmed: boolean,
   now: Date,
+  loggingFailed = false,
 ): AceDecision {
   const domain: AceDomain = category;
+  const blockers = loggingFailed ? [LOGGING_BLOCKER] : [];
   if (category === "financial") {
     return decideAce({
       action,
       domain,
       evidence: [],
+      blockers,
       minSupportingEvidence: 0,
       authorization: { required: true, granted: false, gate: "the Place bet approval password and market checks on the existing order screen" },
     }, now);
@@ -246,6 +260,7 @@ function aceForCommand(
     action,
     domain,
     evidence: [],
+    blockers,
     prohibitedReason: category === "external" ? "No external connector is available through DocBot." : undefined,
     authorization: { required: true, granted: confirmed, gate: "your confirmation" },
   }, now);
@@ -263,25 +278,42 @@ function expireOldPreviews(now: Date): void {
   }
 }
 
+/**
+ * Preview a request. When `root` (the existing file store) is supplied, the
+ * AlfonzoCore memory-first cycle runs: log received → recall same-domain outcomes →
+ * interpret → log result. Only metadata is logged, never the request text.
+ */
 export function previewCommand(
   rawRequest: unknown,
   now = new Date(),
+  root?: string,
 ): CommandRecord {
   if (typeof rawRequest !== "string") throw new Error("A text request is required.");
   const request = redactRequest(rawRequest).trim();
   if (!request) throw new Error("Enter a request before previewing it.");
   expireOldPreviews(now);
+  const id = randomUUID();
+  const route = routeRequest(request);
+  const meta = { eventType: "docbot", recordedAt: now.toISOString(), commandId: id, domain: route.domain, intent: route.intent };
+  const loggedReceived = root ? logCycleEvent(root, { ...meta, phase: "received" }) : true;
+  const memory = root ? recallDomain(root, route.domain) : null;
   const interpretation = interpretRequest(request);
   const record: CommandRecord = {
-    id: randomUUID(),
+    id,
     createdAt: now.toISOString(),
     updatedAt: now.toISOString(),
     request,
     ...interpretation,
     confirmationRequired: true,
     status: "proposed",
-    ace: aceForCommand(interpretation.category, interpretation.proposedAction, false, now),
+    route,
   };
+  const loggedResult = root
+    ? logCycleEvent(root, { ...meta, phase: "result", category: record.category, status: "proposed", aceOutcome: null })
+    : true;
+  const loggingFailed = !(loggedReceived && loggedResult);
+  record.ace = aceForCommand(interpretation.category, interpretation.proposedAction, false, now, loggingFailed);
+  if (memory) record.continuity = { logging: loggingFailed ? "failed" : "ok", memory };
   pendingCommands.set(record.id, record);
   return record;
 }
@@ -290,6 +322,7 @@ export function transitionCommand(
   id: unknown,
   decision: "confirm" | "decline",
   now = new Date(),
+  root?: string,
 ): CommandRecord {
   if (typeof id !== "string" || !/^[0-9a-f-]{36}$/i.test(id)) throw new Error("A valid command id is required.");
   const command = pendingCommands.get(id);
@@ -300,6 +333,8 @@ export function transitionCommand(
   }
 
   const confirmed = decision === "confirm";
+  const meta = { eventType: "docbot", commandId: command.id, domain: command.route?.domain ?? "general", intent: command.route?.intent ?? "act" };
+  const loggedReceived = root ? logCycleEvent(root, { ...meta, recordedAt: now.toISOString(), phase: "decision-received", decision }) : true;
   const status: CommandStatus = !confirmed
     ? "declined"
     : command.category === "external" || command.category === "unsupported"
@@ -312,8 +347,8 @@ export function transitionCommand(
       : command.category === "financial"
         ? "Only the existing order review screen may open. No bet or trade was submitted."
         : "Only in-app navigation is permitted.";
-  const ace = confirmed
-    ? aceForCommand(command.category, command.proposedAction, true, now)
+  let ace = confirmed
+    ? aceForCommand(command.category, command.proposedAction, true, now, !loggedReceived)
     : decideAce({
         action: command.proposedAction,
         domain: command.category,
@@ -321,7 +356,21 @@ export function transitionCommand(
         prohibitedReason: "You declined this request.",
         authorization: { required: true, granted: false, gate: "your confirmation" },
       }, now);
-  const updated: CommandRecord = { ...command, updatedAt: now.toISOString(), status, resolutionNote, ace };
+  const loggedResult = root
+    ? logCycleEvent(root, { ...meta, recordedAt: now.toISOString(), phase: "result", category: command.category, status, aceOutcome: ace.outcome })
+    : true;
+  if (confirmed && !loggedResult && loggedReceived) {
+    ace = aceForCommand(command.category, command.proposedAction, true, now, true);
+  }
+  const loggingFailed = !(loggedReceived && loggedResult);
+  const updated: CommandRecord = {
+    ...command,
+    updatedAt: now.toISOString(),
+    status,
+    resolutionNote: loggingFailed ? `${resolutionNote} Activity logging failed; this decision was not recorded on the server.` : resolutionNote,
+    ace,
+    ...(command.continuity ? { continuity: { ...command.continuity, logging: loggingFailed ? "failed" as const : command.continuity.logging } } : {}),
+  };
   pendingCommands.delete(id);
   return updated;
 }

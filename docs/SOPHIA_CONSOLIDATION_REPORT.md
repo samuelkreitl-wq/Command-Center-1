@@ -69,3 +69,6 @@ Excluded: AlfonzoCore `src/blink/client.ts` (hard-coded publishable-key fallback
 2. Local `main` and GitHub `main` have diverged (local 13 ahead, remote 2 ahead, now ported by content). Reconcile before any push; nothing was pushed.
 3. Review the committed `.env` in GitLab estate-command-center.
 4. Retirement list: none proposed until S3 verifies this build.
+
+## AlfonzoCore follow-up (2026-12-03)
+The project registry, routing rule, memory-first logging and the S3 failure rule were migrated from GitHub AlfonzoCore `b968ffb`. GitHub `alfonzcore` contained nothing unique. The Replit AlfonzoCore, AlfonzoCore-1 and AlfonzoCore-2 projects remain **blocked** (not readable from this workspace). Provenance, exclusions and the per-source checklist: [`ALFONZOCORE_MIGRATION.md`](./ALFONZOCORE_MIGRATION.md).

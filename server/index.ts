@@ -15,6 +15,8 @@ import { deskRoot, readHistory, readOrderLog } from "./store.js";
 import { createProject, CreationError, listProjectViews, updateProject } from "./creation.js";
 import { buildCommandCenterStatus, persistCommandCenterStatus, previewCommand, transitionCommand } from "./command-center.js";
 import { loadHourlyForecast } from "./hourly-forecast.js";
+import { listProjectSurfaces } from "./project-registry.js";
+import { checkContinuity, S3_INVARIANTS } from "./continuity.js";
 import { readFileSync } from "node:fs";
 import { handleMoneybot, readStakeFloor } from "./moneybot.js";
 
@@ -64,9 +66,17 @@ export async function handleApi(req: IncomingMessage, res: ServerResponse, env: 
       return true;
     }
     if (req.method === "GET" && url.pathname === "/api/desk/command-center/status") {
-      const status = buildCommandCenterStatus(env);
+      const status = buildCommandCenterStatus(env, new Date(), deskRoot(env));
       persistCommandCenterStatus(deskRoot(env), status);
       send(res, 200, status);
+      return true;
+    }
+    if (req.method === "GET" && url.pathname === "/api/desk/projects") {
+      send(res, 200, listProjectSurfaces());
+      return true;
+    }
+    if (req.method === "GET" && url.pathname === "/api/desk/continuity") {
+      send(res, 200, { ...checkContinuity(deskRoot(env)), invariants: S3_INVARIANTS });
       return true;
     }
     if (req.method === "GET" && url.pathname === "/api/desk/hourly-forecast") {
@@ -95,12 +105,12 @@ export async function handleApi(req: IncomingMessage, res: ServerResponse, env: 
     }
     if (req.method === "POST" && url.pathname === "/api/desk/command-center/preview") {
       const body = await readBody(req);
-      send(res, 201, { command: previewCommand(body.request) });
+      send(res, 201, { command: previewCommand(body.request, new Date(), deskRoot(env)) });
       return true;
     }
     const commandDecision = url.pathname.match(/^\/api\/desk\/command-center\/([0-9a-f-]{36})\/(confirm|decline)$/i);
     if (req.method === "POST" && commandDecision) {
-      const command = transitionCommand(commandDecision[1], commandDecision[2] as "confirm" | "decline");
+      const command = transitionCommand(commandDecision[1], commandDecision[2] as "confirm" | "decline", new Date(), deskRoot(env));
       send(res, 200, { command });
       return true;
     }

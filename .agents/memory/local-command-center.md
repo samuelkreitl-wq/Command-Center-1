@@ -19,3 +19,8 @@ The consolidated app is named **Sophia Command Center**. One shared ACE rule (ac
 **Why:** The user asked for a single Sophia hub with one shared decision framework and user-authored creative content only.
 
 **How to apply:** Route new decision logic through ACE rather than adding another rule set. Sibling Replit projects are not readable from this workspace; GitHub (samuelkreitl-wq) and GitLab are readable through connectors. Read remote state through the API, not git fetch. alfonzcore is a strict subset of AlfonzoCore.
+
+## AlfonzoCore consolidation (2026-12-03)
+- GitHub AlfonzoCore is migrated (registry, routing, memory-first logging, failure rule). The three Replit AlfonzoCore projects are unreadable from here; the owner must push them to GitHub or upload zips.
+- DocBot server logs must stay metadata-only (no request text). **Why:** DocBot history was promised browser-only.
+- Project registry statuses are AlfonzoCore's claims, never health checks; keep them separate from the module registry.

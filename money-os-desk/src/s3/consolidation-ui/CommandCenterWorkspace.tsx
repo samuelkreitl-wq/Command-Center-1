@@ -1,6 +1,9 @@
 import { useState } from "react";
 import type { FormEvent } from "react";
 import type { HourlyForecastSnapshot } from "../../../../server/hourly-forecast";
+import type { ProjectSurface } from "../../../../server/project-registry";
+import type { RouteLabel } from "../../../../server/routing";
+import type { DomainRecall } from "../../../../server/continuity";
 import { CreationWorkspace } from "./CreationWorkspace";
 import { HourlyForecastPanel } from "./HourlyForecastPanel";
 import "./command-center-workspace.css";
@@ -79,6 +82,8 @@ export type CommandPreview = {
   navigationTarget?: CommandTarget | null;
   resolutionNote?: string;
   ace?: { outcome: "act" | "wait" | "investigate" | "decline"; reasons: string[]; nextStep: string };
+  route?: RouteLabel;
+  continuity?: { logging: "ok" | "failed"; memory: DomainRecall };
 };
 
 export type CommandCenterWorkspaceProps = {
@@ -92,6 +97,7 @@ export type CommandCenterWorkspaceProps = {
   nextAction: WorkspaceNextAction;
   history: readonly CommandPreview[];
   pendingPreview: CommandPreview | null;
+  projects?: readonly ProjectSurface[] | null;
   busy: boolean;
   error: string | null;
   onRefresh: () => void;
@@ -193,6 +199,31 @@ function CommandPreviewCard({
             <dt>ACE decision</dt><dd><strong>{preview.ace.outcome}</strong> — {preview.ace.nextStep}</dd>
           </div>
         )}
+        {preview.route && (
+          <div className="ccw-fact" data-testid="route-label">
+            <dt>Routing</dt>
+            <dd>
+              {preview.route.intent === "retrieve" ? "Retrieve" : "Act"} · {preview.route.domain}
+              {preview.route.inApp ? ` · here: ${preview.route.inApp}` : ""}
+              {preview.route.relatedProjects.length ? ` · related records: ${preview.route.relatedProjects.map((p) => p.name).join(", ")}` : ""}
+              <br /><span className="ccw-helper">{preview.route.rule} Label only; nothing runs.</span>
+            </dd>
+          </div>
+        )}
+        {preview.continuity && (
+          <div className="ccw-fact" data-testid="memory-recall">
+            <dt>Memory</dt>
+            <dd>
+              {preview.continuity.logging === "failed"
+                ? "Degraded: this step could not be logged."
+                : preview.continuity.memory.status === "degraded"
+                  ? "Degraded: earlier outcomes could not be read."
+                  : preview.continuity.memory.priorCount
+                    ? `${preview.continuity.memory.priorCount} earlier ${preview.route?.domain ?? ""} request${preview.continuity.memory.priorCount === 1 ? "" : "s"}; last: ${preview.continuity.memory.recent[0]?.status ?? "unknown"}${preview.continuity.memory.recent[0]?.aceOutcome ? ` (ACE ${preview.continuity.memory.recent[0].aceOutcome})` : ""}.`
+                    : "No earlier requests in this area. Logged."}
+            </dd>
+          </div>
+        )}
         <div className="ccw-fact">
           <dt>Confirmation</dt><dd>{preview.requiresConfirmation ? "Required" : "Not required by this preview"}</dd>
         </div>
@@ -226,6 +257,7 @@ export function CommandCenterWorkspace({
   nextAction,
   history,
   pendingPreview,
+  projects = null,
   busy,
   error,
   onRefresh,
@@ -550,6 +582,20 @@ export function CommandCenterWorkspace({
                   <h2>{note.label}</h2><strong>{note.value}</strong>{note.explanation && <p>{note.explanation}</p>}
                 </section>
               ))}
+              <section className="ccw-architecture-card ccw-architecture-wide" aria-label="Project registry">
+                <h2>Project registry</h2>
+                <strong>{projects ? `${projects.length} records from AlfonzoCore` : "Not loaded"}</strong>
+                <p>Migrated from AlfonzoCore (GitHub, commit b968ffb). Only this app is checked from here; every other status is AlfonzoCore's last claim, not a connection or health check.</p>
+                {projects && <ul className="ccw-registry">
+                  {projects.map((project) => (
+                    <li key={project.id}>
+                      <span className="ccw-registry-name">{project.name}</span>
+                      <span className="ccw-registry-meta">{project.domain} · {project.verification === "this-app" ? "this app" : `source said: ${project.sourceClaim === "none" ? "no status" : project.sourceClaim.replace("_", " ")} · not verified`}</span>
+                      <span className="ccw-registry-notes">{project.notes}</span>
+                    </li>
+                  ))}
+                </ul>}
+              </section>
               <section className="ccw-architecture-card ccw-architecture-wide">
                 <h2>Status provenance</h2><strong>{snapshot ? "Parent-supplied snapshot" : "No current snapshot"}</strong>
                 <p>Last status check: {timestamp(snapshot?.architecture.checkedAt ?? snapshot?.checkedAt)}. Missing records remain missing; this view does not run health checks or create connections.</p>

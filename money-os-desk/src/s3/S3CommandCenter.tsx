@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import type { CommandRecord, CommandCenterStatus } from "../../../server/command-center";
 import type { HourlyForecastSnapshot } from "../../../server/hourly-forecast";
+import type { ProjectSurface } from "../../../server/project-registry";
 import { expirePendingCommandHistory, saveCommandRecord } from "../lib/command-center-storage";
 import { downloadJournalBackup } from "../lib/journal-backup";
 import {
@@ -44,6 +45,8 @@ function mapCommand(record: CommandRecord): WorkspaceCommand {
     navigationTarget: record.navigationTarget,
     resolutionNote: record.resolutionNote,
     ace: record.ace,
+    route: record.route,
+    continuity: record.continuity,
   };
 }
 
@@ -89,6 +92,11 @@ function mapStatus(status: CommandCenterStatus): WorkspaceStatusSnapshot {
         { label: "Local ThinkPad gateway", value: "Not connected", explanation: "No local inference route is configured." },
         { label: "Local models", value: "Not verified", explanation: "No model installation or health check is claimed." },
         { label: "Paid AI", value: "Optional · not invoked", explanation: "S3 and DocBot do not call paid AI providers." },
+        ...(status.architecture.continuity ? [{
+          label: "Memory and logging",
+          value: status.architecture.continuity.state === "normal" ? "Normal" : "Degraded",
+          explanation: `${status.architecture.continuity.detail.join(" ")} DocBot logs each step (metadata only, never your request text) and recalls earlier outcomes in the same area.`,
+        }] : [{ label: "Memory and logging", value: "Not checked", explanation: "The status response did not include a continuity check." }]),
       ],
     },
   };
@@ -105,6 +113,7 @@ export function S3CommandCenter({ onOpenExisting, moneyBot }: S3CommandCenterPro
   const [scanMessage, setScanMessage] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [projects, setProjects] = useState<readonly ProjectSurface[] | null>(null);
 
   const refresh = useCallback(async () => {
     setBusy(true);
@@ -143,6 +152,9 @@ export function S3CommandCenter({ onOpenExisting, moneyBot }: S3CommandCenterPro
       .then(setScan)
       .catch(() => setScan(null));
     void refreshHourlyForecast();
+    void requestJson<{ surfaces: ProjectSurface[] }>("/api/desk/projects")
+      .then((result) => setProjects(result.surfaces))
+      .catch(() => setProjects(null));
     try {
       setHistory(expirePendingCommandHistory().map(mapCommand));
     } catch (cause) {
@@ -305,6 +317,7 @@ export function S3CommandCenter({ onOpenExisting, moneyBot }: S3CommandCenterPro
       nextAction={nextActionView}
       history={history}
       pendingPreview={pendingPreview}
+      projects={projects}
       busy={busy}
       error={error}
       onRefresh={() => void refresh()}

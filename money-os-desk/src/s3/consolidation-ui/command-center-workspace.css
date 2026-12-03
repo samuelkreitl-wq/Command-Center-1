@@ -330,3 +330,10 @@
 .ccw-creation-history { margin-top: 12px; }
 .ccw-creation-history summary { cursor: pointer; color: var(--ccw-muted); font-size: 11px; }
 @media (max-width: 860px) { .ccw-creation-layout { grid-template-columns: 1fr; } .ccw-creation-head { flex-direction: column; align-items: start; } }
+
+.ccw-registry { list-style: none; margin: 14px 0 0; padding: 0; display: grid; gap: 0; }
+.ccw-registry li { display: grid; grid-template-columns: minmax(180px, 1.1fr) minmax(160px, 1fr) 2fr; gap: 4px 16px; padding: 10px 0; border-top: 1px solid var(--ccw-line, rgba(255,255,255,.08)); font-size: 13px; }
+.ccw-registry-name { font-weight: 600; }
+.ccw-registry-meta { font-family: var(--ccw-mono, ui-monospace, monospace); font-size: 11px; text-transform: uppercase; letter-spacing: .06em; opacity: .7; }
+.ccw-registry-notes { opacity: .8; }
+@media (max-width: 720px) { .ccw-registry li { grid-template-columns: 1fr; } }
