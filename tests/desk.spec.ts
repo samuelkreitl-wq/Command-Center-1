@@ -34,7 +34,7 @@ const testModules = [
   ["kalshi-capitalizer", "Kalshi Capitalizer", "not-connected", null],
   ["poker-assistant", "Poker Assistant", "planned", null],
   ["palette", "Palette", "planned", null],
-  ["creation", "Creation", "planned", null],
+  ["creation", "Creation", "available", null],
   ["vessel", "Vessel", "planned", null],
   ["research", "Research", "planned", null],
   ["code-bot", "Code Bot", "planned", null],
@@ -178,7 +178,11 @@ test("exactly five primary workspaces keep Bitcoin and Kalshi inside Money Bot",
   await page.locator("details.ccw-planned-drawer > summary").click();
   await expect(page.getByRole("region", { name: "Not connected or planned modules", exact: true }).locator(".ccw-module")).toHaveCount(5);
   const plannedDrawer = page.locator("details.ccw-planned-drawer");
-  for (const name of ["Vessel", "Creation", "Palette", "Code Bot"]) {
+  await primary.getByRole("button", { name: "Creation", exact: true }).click();
+  await expect(page.getByRole("region", { name: "Creation Bot", exact: true })).toBeVisible();
+  await expect(page.getByText(/not therapy/).first()).toBeVisible();
+  await expect(page.getByText(/988/).first()).toBeVisible();
+  for (const name of ["Vessel", "Palette", "Code Bot"]) {
     await primary.getByRole("button", { name, exact: true }).click();
     await expect(page.getByRole("heading", { name, exact: true })).toBeVisible();
     await expect(page.locator(".ccw-module .ccw-status")).toHaveText("Planned");

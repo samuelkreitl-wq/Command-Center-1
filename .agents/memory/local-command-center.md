@@ -13,3 +13,9 @@ The user specified only five primary tabs: Vessel (body), Creation, Palette, Mon
 **Why:** The user explicitly corrected the organization and requested it in both the app and the handoff.
 
 **How to apply:** Add future items within the appropriate primary area; keep system utilities secondary and do not turn individual financial bots into competing top-level tabs.
+
+The consolidated app is named **Sophia Command Center**. One shared ACE rule (act / wait / investigate / decline) governs decisions; it never grants authorization or executes. Creation Bot must never generate lyric or poem lines; arrangements reference only the user's lyric bank.
+
+**Why:** The user asked for a single Sophia hub with one shared decision framework and user-authored creative content only.
+
+**How to apply:** Route new decision logic through ACE rather than adding another rule set. Sibling Replit projects are not readable from this workspace; GitHub (samuelkreitl-wq) and GitLab are readable through connectors. Read remote state through the API, not git fetch. alfonzcore is a strict subset of AlfonzoCore.

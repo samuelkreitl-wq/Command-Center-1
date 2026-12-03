@@ -12,9 +12,11 @@ import { placeConfirmedOrder, previewOrder, type OrderRequest } from "./orders.j
 import { runScan, serverEdgeFor } from "./scan.js";
 import { startHourlyScanner } from "./scheduler.js";
 import { deskRoot, readHistory, readOrderLog } from "./store.js";
+import { createProject, CreationError, listProjectViews, updateProject } from "./creation.js";
 import { buildCommandCenterStatus, persistCommandCenterStatus, previewCommand, transitionCommand } from "./command-center.js";
 import { loadHourlyForecast } from "./hourly-forecast.js";
 import { readFileSync } from "node:fs";
+import { handleMoneybot, readStakeFloor } from "./moneybot.js";
 
 const HOST = "0.0.0.0";
 const PORT = Number(process.env.PORT || 5000);
@@ -57,6 +59,7 @@ export async function handleApi(req: IncomingMessage, res: ServerResponse, env: 
         weatherCompany: Boolean(env.WEATHER_COMPANY_API_KEY),
         assumedBankroll: Boolean(env.MONEY_DESK_ASSUMED_BANKROLL),
         scanner: "hourly-et",
+        min_stake_usd: readStakeFloor(env).min_stake_usd,
       });
       return true;
     }
@@ -68,6 +71,26 @@ export async function handleApi(req: IncomingMessage, res: ServerResponse, env: 
     }
     if (req.method === "GET" && url.pathname === "/api/desk/hourly-forecast") {
       send(res, 200, await loadHourlyForecast());
+      return true;
+    }
+    if (url.pathname === "/api/desk/creation/projects") {
+      if (req.method === "GET") {
+        send(res, 200, listProjectViews(deskRoot(env)));
+        return true;
+      }
+      if (req.method === "POST") {
+        send(res, 201, createProject(deskRoot(env), await readBody(req)));
+        return true;
+      }
+    }
+    const creationAction = url.pathname.match(/^\/api\/desk\/creation\/projects\/([0-9a-f-]{36})\/([a-z-]+)$/i);
+    if (req.method === "POST" && creationAction) {
+      try {
+        send(res, 200, updateProject(deskRoot(env), creationAction[1], creationAction[2], await readBody(req)));
+      } catch (error) {
+        if (error instanceof CreationError) send(res, error.status, { error: error.message });
+        else throw error;
+      }
       return true;
     }
     if (req.method === "POST" && url.pathname === "/api/desk/command-center/preview") {
@@ -191,6 +214,10 @@ export function start(env: Record<string, string | undefined> = process.env): vo
       const url = req.url || "/";
       if (url.startsWith("/api/desk")) {
         await handleApi(req, res, env);
+        return;
+      }
+      if (url.startsWith("/api/moneybot")) {
+        await handleMoneybot(req, res, env);
         return;
       }
       if (url.startsWith("/api/kalshi")) {

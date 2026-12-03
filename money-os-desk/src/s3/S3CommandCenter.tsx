@@ -43,6 +43,7 @@ function mapCommand(record: CommandRecord): WorkspaceCommand {
     status: record.status === "proposed" ? "pending" : record.status,
     navigationTarget: record.navigationTarget,
     resolutionNote: record.resolutionNote,
+    ace: record.ace,
   };
 }
 

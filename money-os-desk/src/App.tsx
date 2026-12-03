@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { ChangeEvent, FormEvent } from "react";
+import { MoneyBotSection } from "./MoneyBot";
 import { ArbSection, AssistantSection, HourlySection, HowToSection, OrdersSection, type OrderDraft } from "./sections";
 import { buildSnapshot, listJournal, listTradeLog, lockFromLive, placePaper, reviseLockedCall, setCustomReference, settleWindow, tenMinuteTick } from "./lib/desk";
 import { DESK_POLL_MS, pollDeskFeeds } from "./lib/feeds";
@@ -12,7 +13,7 @@ import { downloadJournalBackup, restoreJournalBackup } from "./lib/journal-backu
 
 type Tab = "desk" | "journal" | "trades";
 type RecordFilter = "all" | "scheduled" | "paper" | "verification";
-type Section = "s3" | "hourly" | "btc" | "arb" | "assistant" | "orders" | "guide";
+type Section = "s3" | "hourly" | "btc" | "arb" | "assistant" | "moneybot" | "orders" | "guide";
 
 const money = (n: number | null | undefined, digits = 2) =>
   typeof n === "number" && Number.isFinite(n)
@@ -410,7 +411,7 @@ function App() {
       <header className="topbar">
         <div className="brand">
           <div className="brand-mark">M</div>
-          <div><div className="brand-name">Samuel's Command Center</div><div className="brand-caption">Money desk</div></div>
+          <div><div className="brand-name">Sophia Command Center</div><div className="brand-caption">Money desk</div></div>
         </div>
         <div className="topbar-right">
           <div className="feed-status" data-testid="feed-status"><i className={`status-dot ${feedFresh ? "" : "offline"}`} /> <span>{feedLabel}</span><span>· 15M</span></div>
@@ -425,12 +426,14 @@ function App() {
         <button className={section === "btc" ? "active" : ""} onClick={() => setSection("btc")}>BTC 15</button>
         <button className={section === "arb" ? "active" : ""} onClick={() => setSection("arb")}>Sports arb</button>
         <button className={section === "assistant" ? "active" : ""} onClick={() => setSection("assistant")}>Assistant</button>
+        <button className={section === "moneybot" ? "active" : ""} onClick={() => setSection("moneybot")}>Money Bot scan</button>
         <button className={section === "orders" ? "active" : ""} onClick={() => setSection("orders")}>Place bet</button>
         <button className={section === "guide" ? "active" : ""} onClick={() => setSection("guide")}>How to use</button>
       </nav>
       {section === "hourly" && <HourlySection onPrepare={prepare} />}
       {section === "arb" && <ArbSection />}
       {section === "assistant" && <AssistantSection />}
+      {section === "moneybot" && <MoneyBotSection />}
       {section === "orders" && <OrdersSection draft={draft} />}
       {section === "guide" && <HowToSection onNavigate={setSection} />}
 

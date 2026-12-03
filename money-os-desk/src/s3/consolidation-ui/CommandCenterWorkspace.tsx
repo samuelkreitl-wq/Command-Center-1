@@ -1,6 +1,7 @@
 import { useState } from "react";
 import type { FormEvent } from "react";
 import type { HourlyForecastSnapshot } from "../../../../server/hourly-forecast";
+import { CreationWorkspace } from "./CreationWorkspace";
 import { HourlyForecastPanel } from "./HourlyForecastPanel";
 import "./command-center-workspace.css";
 
@@ -77,6 +78,7 @@ export type CommandPreview = {
   status: PreviewStatus;
   navigationTarget?: CommandTarget | null;
   resolutionNote?: string;
+  ace?: { outcome: "act" | "wait" | "investigate" | "decline"; reasons: string[]; nextStep: string };
 };
 
 export type CommandCenterWorkspaceProps = {
@@ -108,7 +110,7 @@ type WorkspaceGroup = "vessel" | "creation" | "palette" | "money-bot" | "code-bo
 
 const PRIMARY_TABS: { id: WorkspaceGroup; label: string; description: string }[] = [
   { id: "vessel", label: "Vessel", description: "Body, movement and recovery. These modules are planned; no tracking or health connection is available yet." },
-  { id: "creation", label: "Creation", description: "Creative projects and idea development. This is a planned workspace, not a connected creation tool." },
+  { id: "creation", label: "Creation", description: "Creation Bot with Electronic Alchemy: reflection, a meaning-first poem, your own lyric bank and arrangement, optional visual direction and money planning. Every line is yours; nothing is generated." },
   { id: "palette", label: "Palette", description: "Visual references and style exploration. This is a planned workspace; no design tools are connected." },
   { id: "money-bot", label: "Money Bot", description: "Existing financial tools in one place. Bitcoin Money Bot opens the existing Money Desk BTC functionality; it is not a newly connected external bot. Kalshi, sports and poker stay inside Money Bot." },
   { id: "code-bot", label: "Code Bot", description: "Planned coding assistance and project review. No AI model, repository connection or code execution is available here." },
@@ -186,6 +188,11 @@ function CommandPreviewCard({
         <div className="ccw-fact">
           <dt>Category</dt><dd>{preview.category}</dd>
         </div>
+        {preview.ace && (
+          <div className="ccw-fact" data-testid="ace-decision">
+            <dt>ACE decision</dt><dd><strong>{preview.ace.outcome}</strong> — {preview.ace.nextStep}</dd>
+          </div>
+        )}
         <div className="ccw-fact">
           <dt>Confirmation</dt><dd>{preview.requiresConfirmation ? "Required" : "Not required by this preview"}</dd>
         </div>
@@ -298,7 +305,7 @@ export function CommandCenterWorkspace({
       <header className="ccw-topbar">
         <div className="ccw-brand">
           <div className="ccw-mark" aria-hidden="true">S3</div>
-          <div><div className="ccw-brand-name">Samuel's Command Center</div><div className="ccw-brand-sub">Personal workspace / S3</div></div>
+          <div><div className="ccw-brand-name">Sophia Command Center</div><div className="ccw-brand-sub">Samuel's workspace / S3</div></div>
         </div>
         <div className="ccw-top-meta">
           <div className="ccw-checked">{snapshot ? `STATUS CHECKED · ${timestamp(snapshot.checkedAt)}` : "STATUS SNAPSHOT · NOT AVAILABLE"}</div>
@@ -386,6 +393,7 @@ export function CommandCenterWorkspace({
                 </div>
               </section>
             )}
+            {group === "creation" && <CreationWorkspace />}
             {group === "money-bot" && (
               <HourlyForecastPanel
                 snapshot={hourlyForecast}

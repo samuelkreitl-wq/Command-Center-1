@@ -15,9 +15,9 @@ test("S3 registry separates implemented modules from planned and unconnected ent
     "bitcoin-predictor",
     "kalshi-btc-15m-bot",
     "kalshi-capitalizer",
+    "creation",
     "poker-assistant",
     "palette",
-    "creation",
     "vessel",
     "research",
     "code-bot",
@@ -41,6 +41,10 @@ test("S3 registry separates implemented modules from planned and unconnected ent
   assert.equal(registry.find((module) => module.id === "sports-betting-analyzer")?.status, "available");
   assert.equal(registry.find((module) => module.id === "kalshi")?.status, "available");
   assert.equal(registry.find((module) => module.id === "money-desk")?.route, "money-desk");
+  const creation = registry.find((module) => module.id === "creation");
+  assert.equal(creation?.status, "available");
+  assert.equal(creation?.planned, false);
+  assert.match(creation?.connectionDescription ?? "", /no lines are generated/);
   for (const module of registry.filter((candidate) => candidate.planned)) {
     assert.equal(module.status, "planned");
     assert.deepEqual(module.capabilities, []);

@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { createS3Registry, type S3ModuleStatus, type S3RegistryModule } from "../money-os-desk/src/s3/registry.js";
+import { decideAce, type AceDecision, type AceDomain } from "./ace.js";
 import { keysConfigured } from "./kalshi-private.js";
 import { appendCommandCenterEvent, readCommandCenterEvents } from "./store.js";
 
@@ -27,6 +28,8 @@ export type CommandRecord = {
   status: CommandStatus;
   navigationTarget: CommandTarget | null;
   resolutionNote?: string;
+  /** Absent on records saved before ACE was added. */
+  ace?: AceDecision;
 };
 
 export type IntegrationStatus = {
@@ -223,6 +226,31 @@ function interpretRequest(request: string): Pick<CommandRecord, "interpretation"
   };
 }
 
+function aceForCommand(
+  category: CommandCategory,
+  action: string,
+  confirmed: boolean,
+  now: Date,
+): AceDecision {
+  const domain: AceDomain = category;
+  if (category === "financial") {
+    return decideAce({
+      action,
+      domain,
+      evidence: [],
+      minSupportingEvidence: 0,
+      authorization: { required: true, granted: false, gate: "the Place bet approval password and market checks on the existing order screen" },
+    }, now);
+  }
+  return decideAce({
+    action,
+    domain,
+    evidence: [],
+    prohibitedReason: category === "external" ? "No external connector is available through DocBot." : undefined,
+    authorization: { required: true, granted: confirmed, gate: "your confirmation" },
+  }, now);
+}
+
 function expireOldPreviews(now: Date): void {
   const cutoff = now.getTime() - PENDING_COMMAND_TTL_MS;
   for (const [id, command] of pendingCommands) {
@@ -252,6 +280,7 @@ export function previewCommand(
     ...interpretation,
     confirmationRequired: true,
     status: "proposed",
+    ace: aceForCommand(interpretation.category, interpretation.proposedAction, false, now),
   };
   pendingCommands.set(record.id, record);
   return record;
@@ -283,7 +312,16 @@ export function transitionCommand(
       : command.category === "financial"
         ? "Only the existing order review screen may open. No bet or trade was submitted."
         : "Only in-app navigation is permitted.";
-  const updated: CommandRecord = { ...command, updatedAt: now.toISOString(), status, resolutionNote };
+  const ace = confirmed
+    ? aceForCommand(command.category, command.proposedAction, true, now)
+    : decideAce({
+        action: command.proposedAction,
+        domain: command.category,
+        evidence: [],
+        prohibitedReason: "You declined this request.",
+        authorization: { required: true, granted: false, gate: "your confirmation" },
+      }, now);
+  const updated: CommandRecord = { ...command, updatedAt: now.toISOString(), status, resolutionNote, ace };
   pendingCommands.delete(id);
   return updated;
 }
