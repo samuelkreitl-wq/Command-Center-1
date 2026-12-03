@@ -24,3 +24,5 @@ The consolidated app is named **Sophia Command Center**. One shared ACE rule (ac
 - GitHub AlfonzoCore is migrated (registry, routing, memory-first logging, failure rule). The three Replit AlfonzoCore projects are unreadable from here; the owner must push them to GitHub or upload zips.
 - DocBot server logs must stay metadata-only (no request text). **Why:** DocBot history was promised browser-only.
 - Project registry statuses are AlfonzoCore's claims, never health checks; keep them separate from the module registry.
+- Hierarchy set by the owner (2026-12-03): Command Center = container (this app), Sophia inside it, AlfonzoCore = Sophia's kernel. Keep Superhuman disconnected. **Why:** the user said so.
+- Money Bot must show "no scan" instead of sample picks; tests use explicit fixtures only. **Why:** the user asked to remove sample data presented as results.

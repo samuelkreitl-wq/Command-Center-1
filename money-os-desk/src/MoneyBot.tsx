@@ -45,7 +45,7 @@ type Pick = {
 type CatalogRow = { id: string; title: string; ticker: string | null; venue: string | null; manual_only?: boolean };
 
 type HourlyPayload = {
-  source: "live" | "sample";
+  source: "live" | "unavailable" | "sample";
   sample: boolean;
   label: string | null;
   scanned_at: string | null;
@@ -249,13 +249,13 @@ export function MoneyBotSection() {
               <div className="panel-title" id="moneybot-live-heading">Live Status</div>
               <div className="panel-kicker">{loading ? "Reading" : sourceLabel(floor?.source)}</div>
             </div>
-            <span className="window-badge">{hourly?.sample ? "SAMPLE" : hourly ? "LIVE" : "—"}</span>
+            <span className="window-badge">{!hourly ? "—" : hourly.source === "live" ? "SCAN FILE" : "NO SCAN"}</span>
           </div>
           <div className="floor-summary">
             <div className="subtle-label">Quarter-Kelly stake floor</div>
             <div className="floor-value" data-testid="stake-floor-value">{loading || active == null ? "—" : money(active)}</div>
             <p className="floor-note">{floor?.note || FLOOR_NOTE}</p>
-            <p className="floor-meta">{hourly?.sample ? hourly.label : hourly?.scanned_at ? `Latest scan ${when(hourly.scanned_at)}` : loading ? "Reading the scan" : "No scan timestamp"}</p>
+            <p className="floor-meta">{hourly && hourly.source !== "live" ? hourly.label : hourly?.scanned_at ? `Latest scan ${when(hourly.scanned_at)}` : loading ? "Reading the scan" : "No scan timestamp"}</p>
             {floor?.source === "default" && !loading && <p className="floor-meta">Default $5 until a floor is saved.</p>}
             {floor?.source === "env" && <p className="floor-meta">MONEYBOT_MIN_STAKE_USD is the active floor.</p>}
             {floor?.updated_at && <p className="floor-meta">Updated {when(floor.updated_at)}</p>}
@@ -314,15 +314,15 @@ export function MoneyBotSection() {
         <div className="panel-head">
           <div>
             <div className="panel-title" id="hourly-picks-heading">Hourly Forecast Suggested Picks</div>
-            <div className="panel-kicker">{hourly?.sample ? "Sample fallback" : "Latest scan"}</div>
+            <div className="panel-kicker">{hourly && hourly.source !== "live" ? "No scan available" : "Latest scan"}</div>
           </div>
           <span className="parked-badge" data-testid="polymarket-parked">{POLYMARKET_BADGE}</span>
         </div>
         <p className="keyless-note" data-testid="polymarket-keyless">{hourly?.polymarket_keyless_note || POLYMARKET_KEYLESS_NOTE}</p>
-        {hourly?.sample && <div className="sample-banner" role="note" data-testid="sample-banner">{hourly.label}</div>}
+        {hourly && hourly.source !== "live" && <div className="sample-banner" role="note" data-testid="no-scan-banner">{hourly.label}</div>}
         <div className="pick-grid">
           {loading && <div className="placeholder">Reading the hourly forecast.</div>}
-          {!loading && (hourly?.picks.length || 0) === 0 && <div className="placeholder">No suggested picks in the latest scan.</div>}
+          {!loading && hourly?.source === "live" && hourly.picks.length === 0 && <div className="placeholder">No suggested picks in the latest scan.</div>}
           {(hourly?.picks || []).map((pick) => (
             <PickCard key={pick.id} pick={pick} placing={placingId === pick.id} confirmation={placed[pick.id]} onDryRun={dryRun} />
           ))}

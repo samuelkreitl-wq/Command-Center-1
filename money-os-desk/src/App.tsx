@@ -393,6 +393,14 @@ function App() {
             setSection("btc");
             return;
           }
+          if (target === "assistant" || target === "guide") {
+            setSection(target);
+            return;
+          }
+          if (target === "moneybot-scan") {
+            setSection("moneybot");
+            return;
+          }
           if (target === "money-desk") setTab("desk");
           setSection(target === "money-desk"
             ? "btc"
@@ -411,7 +419,7 @@ function App() {
       <header className="topbar">
         <div className="brand">
           <div className="brand-mark">M</div>
-          <div><div className="brand-name">Sophia Command Center</div><div className="brand-caption">Money desk</div></div>
+          <div><div className="brand-name">Command Center</div><div className="brand-caption">Money Bot</div></div>
         </div>
         <div className="topbar-right">
           <div className="feed-status" data-testid="feed-status"><i className={`status-dot ${feedFresh ? "" : "offline"}`} /> <span>{feedLabel}</span><span>· 15M</span></div>
@@ -421,7 +429,7 @@ function App() {
         </div>
       </header>
       <nav className="section-nav" aria-label="Command center">
-        <button onClick={() => setSection("s3")}>S3 Home</button>
+        <button onClick={() => setSection("s3")}>Command Center home</button>
         <button className={section === "hourly" ? "active" : ""} onClick={() => setSection("hourly")}>Hourly picks</button>
         <button className={section === "btc" ? "active" : ""} onClick={() => setSection("btc")}>BTC 15</button>
         <button className={section === "arb" ? "active" : ""} onClick={() => setSection("arb")}>Sports arb</button>

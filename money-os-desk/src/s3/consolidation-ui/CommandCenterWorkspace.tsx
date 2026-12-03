@@ -10,7 +10,10 @@ import "./command-center-workspace.css";
 
 export type WorkspaceModuleStatus = "Available" | "Offline" | "Planned" | "Not connected";
 export type WorkspaceIntegrationStatus = "Configured" | "Not configured" | "Hosting active" | "Unavailable";
-export type ExistingTarget = "money-desk" | "sports-analyzer" | "kalshi" | "orders" | "journal" | "paper-trades";
+export type ExistingTarget = "money-desk" | "sports-analyzer" | "kalshi" | "orders" | "journal" | "paper-trades" | "assistant" | "moneybot-scan" | "guide";
+
+/** Configuration flags from /api/desk/status. Booleans only; never key values. */
+export type DeskConfig = { xai: boolean; kalshiKey: boolean; approvalPassword: boolean; odds: boolean };
 export type CommandTarget = ExistingTarget | "home" | "modules" | "integrations" | "architecture";
 export type PreviewCategory = "internal" | "external" | "financial" | "unsupported";
 export type PreviewStatus = "pending" | "confirmed" | "declined" | "blocked" | "expired";
@@ -98,6 +101,7 @@ export type CommandCenterWorkspaceProps = {
   history: readonly CommandPreview[];
   pendingPreview: CommandPreview | null;
   projects?: readonly ProjectSurface[] | null;
+  deskConfig?: DeskConfig | null;
   busy: boolean;
   error: string | null;
   onRefresh: () => void;
@@ -114,12 +118,12 @@ export type CommandCenterWorkspaceProps = {
 type View = "home" | "detail" | "integrations" | "docbot" | "architecture";
 type WorkspaceGroup = "vessel" | "creation" | "palette" | "money-bot" | "code-bot" | "research";
 
-const PRIMARY_TABS: { id: WorkspaceGroup; label: string; description: string }[] = [
-  { id: "vessel", label: "Vessel", description: "Body, movement and recovery. These modules are planned; no tracking or health connection is available yet." },
+const PRIMARY_TABS: { id: WorkspaceGroup; label: string; description: string; planned?: true }[] = [
+  { id: "vessel", label: "Vessel", planned: true, description: "Body, movement and recovery. These modules are planned; no tracking or health connection is available yet." },
   { id: "creation", label: "Creation", description: "Creation Bot with Electronic Alchemy: reflection, a meaning-first poem, your own lyric bank and arrangement, optional visual direction and money planning. Every line is yours; nothing is generated." },
-  { id: "palette", label: "Palette", description: "Visual references and style exploration. This is a planned workspace; no design tools are connected." },
+  { id: "palette", label: "Palette", planned: true, description: "Visual references and style exploration. This is a planned workspace; no design tools are connected." },
   { id: "money-bot", label: "Money Bot", description: "Existing financial tools in one place. Bitcoin Money Bot opens the existing Money Desk BTC functionality; it is not a newly connected external bot. Kalshi, sports and poker stay inside Money Bot." },
-  { id: "code-bot", label: "Code Bot", description: "Planned coding assistance and project review. No AI model, repository connection or code execution is available here." },
+  { id: "code-bot", label: "Code Bot", planned: true, description: "Planned coding assistance and project review. No AI model, repository connection or code execution is available here." },
 ];
 
 const NON_FINANCIAL_IDS = ["vessel", "creation", "palette", "code-bot", "research"];
@@ -164,6 +168,38 @@ function humanStatus(status: string) {
   return status.replace(/-/g, " ");
 }
 
+type ToolState = { label: string; tone: "ok" | "limited" | "locked" | "unknown" };
+
+/** Every existing Money Desk screen, reachable from the Command Center. No new tools. */
+function MoneyBotTools({ config, onOpen }: { config: DeskConfig | null; onOpen: (target: ExistingTarget) => void }) {
+  const known = config !== null;
+  const state = (ok: boolean, okLabel: string, notLabel: string, notTone: ToolState["tone"] = "limited"): ToolState =>
+    !known ? { label: "Setup not checked", tone: "unknown" } : ok ? { label: okLabel, tone: "ok" } : { label: notLabel, tone: notTone };
+  const tools: Array<{ target: ExistingTarget; name: string; detail: string; state: ToolState }> = [
+    { target: "money-desk", name: "BTC 15", detail: "15-minute Bitcoin desk: public Kraken and Kalshi feeds, call journal and paper trades (kept in this browser).", state: { label: "Works without keys", tone: "ok" } },
+    { target: "kalshi", name: "Hourly picks", detail: "Reads the saved hourly scan. An empty scan shows as empty.", state: { label: "Works without keys", tone: "ok" } },
+    { target: "moneybot-scan", name: "Money Bot scan", detail: "Quarter-Kelly suggestions from a scan file. Dry run only; nothing is sent.", state: { label: "Dry run only", tone: "ok" } },
+    { target: "sports-analyzer", name: "Sports arb", detail: "Sportsbook line comparison.", state: state(Boolean(config?.odds), "Odds key set", "Unavailable: odds key not set") },
+    { target: "assistant", name: "Assistant", detail: "Talks through picks. Without a key it only returns the scan summary.", state: state(Boolean(config?.xai), "xAI key set", "Limited: xAI key not set") },
+    { target: "orders", name: "Place bet", detail: "Kalshi order screen. Needs Kalshi keys and the approval password; refuses orders otherwise.", state: state(Boolean(config?.kalshiKey && config?.approvalPassword), "Gated by password", "Locked: keys or password not set", "locked") },
+    { target: "guide", name: "How to use", detail: "Step-by-step guide to the desk.", state: { label: "Available", tone: "ok" } },
+  ];
+  return (
+    <section className="ccw-tools" aria-label="Money Bot tools">
+      <div className="ccw-section-head"><h2>All Money Bot tools</h2><span>{known ? "Setup checked on load" : "Setup not checked"}</span></div>
+      <div className="ccw-tools-grid">
+        {tools.map((tool) => (
+          <article className="ccw-tool" key={tool.target}>
+            <div className="ccw-tool-top"><strong>{tool.name}</strong><span className="ccw-tool-state" data-tone={tool.state.tone}>{tool.state.label}</span></div>
+            <p>{tool.detail}</p>
+            <button type="button" className="ccw-button ccw-compact" onClick={() => onOpen(tool.target)}>Go to {tool.name}</button>
+          </article>
+        ))}
+      </div>
+    </section>
+  );
+}
+
 function Status({ value }: { value: string }) {
   return <span className="ccw-status" data-state={value}>{value}</span>;
 }
@@ -203,10 +239,9 @@ function CommandPreviewCard({
           <div className="ccw-fact" data-testid="route-label">
             <dt>Routing</dt>
             <dd>
-              {preview.route.intent === "retrieve" ? "Retrieve" : "Act"} · {preview.route.domain}
-              {preview.route.inApp ? ` · here: ${preview.route.inApp}` : ""}
+              {preview.route.intent === "retrieve" ? "Retrieve" : "Act"} · {preview.route.domain} · {preview.route.path.join(" › ")}
               {preview.route.relatedProjects.length ? ` · related records: ${preview.route.relatedProjects.map((p) => p.name).join(", ")}` : ""}
-              <br /><span className="ccw-helper">{preview.route.rule} Label only; nothing runs.</span>
+              <br /><span className="ccw-helper">{preview.route.rule} Routed by Sophia's AlfonzoCore kernel. Label only; nothing runs.</span>
             </dd>
           </div>
         )}
@@ -258,6 +293,7 @@ export function CommandCenterWorkspace({
   history,
   pendingPreview,
   projects = null,
+  deskConfig = null,
   busy,
   error,
   onRefresh,
@@ -337,7 +373,7 @@ export function CommandCenterWorkspace({
       <header className="ccw-topbar">
         <div className="ccw-brand">
           <div className="ccw-mark" aria-hidden="true">S3</div>
-          <div><div className="ccw-brand-name">Sophia Command Center</div><div className="ccw-brand-sub">Samuel's workspace / S3</div></div>
+          <div><div className="ccw-brand-name">Command Center</div><div className="ccw-brand-sub">Sophia inside · AlfonzoCore kernel</div></div>
         </div>
         <div className="ccw-top-meta">
           <div className="ccw-checked">{snapshot ? `STATUS CHECKED · ${timestamp(snapshot.checkedAt)}` : "STATUS SNAPSHOT · NOT AVAILABLE"}</div>
@@ -348,7 +384,7 @@ export function CommandCenterWorkspace({
       <nav className="ccw-nav" aria-label="Primary workspaces">
         {PRIMARY_TABS.map((item) => (
           <button type="button" key={item.id} aria-current={(view === "home" || view === "detail") && group === item.id ? "page" : undefined} onClick={() => { setGroup(item.id); setSelectedModuleId(null); setView("home"); }}>
-            {item.label}
+            {item.label}{item.planned && <span className="ccw-nav-planned"> · planned</span>}
           </button>
         ))}
       </nav>
@@ -426,6 +462,7 @@ export function CommandCenterWorkspace({
               </section>
             )}
             {group === "creation" && <CreationWorkspace />}
+            {group === "money-bot" && <MoneyBotTools config={deskConfig} onOpen={onOpenExisting} />}
             {group === "money-bot" && (
               <HourlyForecastPanel
                 snapshot={hourlyForecast}
@@ -583,14 +620,26 @@ export function CommandCenterWorkspace({
                 </section>
               ))}
               <section className="ccw-architecture-card ccw-architecture-wide" aria-label="Project registry">
-                <h2>Project registry</h2>
-                <strong>{projects ? `${projects.length} records from AlfonzoCore` : "Not loaded"}</strong>
-                <p>Migrated from AlfonzoCore (GitHub, commit b968ffb). Only this app is checked from here; every other status is AlfonzoCore's last claim, not a connection or health check.</p>
+                <h2>How it fits together</h2>
+                <strong>Command Center › Sophia › AlfonzoCore kernel</strong>
+                <p>The Command Center (this app) is the container. Sophia runs inside it. AlfonzoCore is Sophia's kernel. Everything else is an outside project record. Migrated from AlfonzoCore on GitHub (commit b968ffb). The three Replit AlfonzoCore projects could not be read and are not merged.</p>
+                {projects && <ul className="ccw-registry ccw-hierarchy">
+                  {projects.filter((project) => project.layer !== "surface").map((project) => (
+                    <li key={project.id} data-layer={project.layer}>
+                      <span className="ccw-registry-name">{project.name}</span>
+                      <span className="ccw-registry-meta">{project.layer === "container" ? "container" : project.layer === "sophia" ? "inside Command Center" : "inside Sophia"} · {project.verification === "this-app" ? "this app" : "partly in this app"}</span>
+                      <span className="ccw-registry-notes">{project.inApp} {project.notes}</span>
+                    </li>
+                  ))}
+                </ul>}
+                <h2 style={{ marginTop: 22 }}>Outside projects</h2>
+                <strong>{projects ? `${projects.filter((project) => project.layer === "surface").length} records, none connected` : "Not loaded"}</strong>
+                <p>Every status below is AlfonzoCore's last claim, not a connection or health check.</p>
                 {projects && <ul className="ccw-registry">
-                  {projects.map((project) => (
+                  {projects.filter((project) => project.layer === "surface").map((project) => (
                     <li key={project.id}>
                       <span className="ccw-registry-name">{project.name}</span>
-                      <span className="ccw-registry-meta">{project.domain} · {project.verification === "this-app" ? "this app" : `source said: ${project.sourceClaim === "none" ? "no status" : project.sourceClaim.replace("_", " ")} · not verified`}</span>
+                      <span className="ccw-registry-meta">{project.domain} · source said: {project.sourceClaim === "none" ? "no status" : project.sourceClaim.replace("_", " ")} · not verified</span>
                       <span className="ccw-registry-notes">{project.notes}</span>
                     </li>
                   ))}

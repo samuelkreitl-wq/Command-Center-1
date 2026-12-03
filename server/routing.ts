@@ -20,8 +20,12 @@ export type RouteLabel = {
   intent: RouteIntent;
   domain: ProjectDomain | "general";
   organ: ProjectOrgan | null;
-  /** Where this belongs inside Sophia Command Center, if anywhere. */
+  /** Where this belongs inside the Command Center, if anywhere. */
   inApp: string | null;
+  /** Container → destination, e.g. ["Command Center", "Money Bot"]. */
+  path: string[];
+  /** Routing is done by Sophia's kernel, which sits inside the Command Center. */
+  routedBy: "Command Center › Sophia › AlfonzoCore kernel";
   /** Related project records from the migrated registry. Not connections. */
   relatedProjects: Array<{ id: string; name: string }>;
   rule: string;
@@ -44,7 +48,7 @@ const ROUTES: Record<ProjectDomain | "general", { organ: ProjectOrgan | null; in
   builder: { organ: "desktop", inApp: "Code Bot (planned)", rule: "Build / ship / Replit / Vercel → Coding + this repo." },
   music: { organ: "desktop", inApp: "Creation (your own lines only)", rule: "Song / stems → Music. No DAW is connected; Creation keeps lyrics you write." },
   art: { organ: "browser", inApp: "Creation", rule: "Book / art / Shopify → Art. Nothing is listed or published from here." },
-  teaching: { organ: "memory", inApp: "Creation reflection", rule: "Teach / change / emotion → Sophia + Transformation Engine (not connected here)." },
+  teaching: { organ: "memory", inApp: "Sophia (Creation reflection)", rule: "Teach / change / emotion → Sophia. Her Notion Transformation Engine is not connected here." },
   ops: { organ: "terminal", inApp: null, rule: "Ground / practicality → operations. No sweep runs from here." },
   command: { organ: "ai", inApp: "Command Center", rule: "Command Center requests stay in this app." },
   general: { organ: null, inApp: null, rule: "No domain matched; DocBot's own rules apply." },
@@ -72,6 +76,8 @@ export function routeRequest(text: string): RouteLabel {
     domain,
     organ: route.organ,
     inApp: route.inApp,
+    path: route.inApp && route.inApp !== "Command Center" ? ["Command Center", route.inApp] : ["Command Center"],
+    routedBy: "Command Center › Sophia › AlfonzoCore kernel",
     relatedProjects: projectsForDomain(domain).map(({ id, name }) => ({ id, name })),
     rule: intent === "retrieve"
       ? `Retrieval, not a new subject: look in memory first. ${route.rule}`

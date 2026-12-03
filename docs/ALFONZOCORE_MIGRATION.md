@@ -80,3 +80,33 @@ Please don't paste secrets; `.env` files inside a zip are skipped and reported b
 - Browser capture at desktop (1280px) and phone (390px) widths: DocBot shows the Routing and Memory rows; Architecture / status shows the 14-record registry with no sideways scrolling.
 - Running app: `GET /api/desk/continuity` reports normal; `GET /api/desk/projects` returns 14 records; a DocBot preview of "get me the Ableton stuff" was labeled retrieve/music, ACE decline, and wrote two metadata-only events to the existing log.
 - Not tested: behavior on a read-only disk in the running app (only simulated in unit tests); the Replit sources.
+
+## Follow-up: hierarchy, one navigation, sample data (2026-12-03, about 21:00–21:24 UTC)
+Owner-stated hierarchy: **Command Center is the container, Sophia is inside it, and AlfonzoCore is Sophia's kernel.** No new app; the migration above was not repeated.
+
+- **Project list follows the hierarchy.** Each record now has a layer and a parent:
+  - Command Center (this app) is the container.
+  - Sophia sits inside it. DocBot, ACE, governance and Creation reflection run here; her Notion parts are not connected.
+  - AlfonzoCore is Sophia's kernel. The registry, routing and memory/logging run here; the rest of the repo was left out on purpose, and the Replit copies are blocked.
+  - The 11 other records are outside projects, all marked not verified.
+- **Routing follows the hierarchy.** Each route label shows where the request lands (for example "Command Center › Money Bot") and that it was routed by Sophia's AlfonzoCore kernel. Outside projects are the only "related" records offered. Routing still never changes permissions.
+- **One navigation.**
+  - The Money Bot tab lists every existing Money Desk screen with its real setup state: BTC 15, Hourly picks, Money Bot scan, Sports arb, Assistant, Place bet and How to use.
+  - Planned tabs (Vessel, Palette, Code Bot) are labeled "planned".
+  - The Money Desk bar's "S3 Home" is now "Command Center home".
+  - Setup state is read as yes/no flags only; key values are never sent to the page.
+- **Sample data removed.** The Money Bot scan desk no longer fills in three made-up sample picks when no scan file exists. It now shows "No scan" with an empty list, and searches and dry runs find nothing.
+  - Test-only fixtures replace the sample rows in the automated tests.
+  - Market scan summaries now say "Example open market … (real Kalshi listing, not priced by a model)" instead of "Sample market".
+- **Unavailable features labeled.** The Polymarket record now says scan-file rows are read-only with no connector. Sports arb, Assistant and Place bet show "unavailable", "limited" or "locked" when their keys or password are not set.
+- **Unchanged:** existing data files, browser records, the Place bet password and key gate, dry-run-only Money Bot, and Polymarket auto-execution (still parked). Superhuman stays disconnected and is not referenced.
+
+**Verification (21:00–21:24 UTC)**
+- All 81 automated tests pass. The build passes. All 24 browser tests pass against the restarted app.
+- **Running app:**
+  - `/api/moneybot/hourly` returns `source: unavailable` with 0 picks.
+  - The project list returns the container → Sophia → kernel parent chain.
+  - Memory and logging report normal.
+- **Browser capture at desktop and phone widths:** no sideways scrolling and no page errors. Four of the tool buttons were clicked and each opened the right screen.
+
+**Still not merged:** the Replit AlfonzoCore, AlfonzoCore-1 and AlfonzoCore-2 projects (blocked; see above). All sources have **not** been merged.

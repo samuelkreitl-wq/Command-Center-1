@@ -16,7 +16,19 @@ test("project registry keeps AlfonzoCore provenance and verifies only this app",
   for (const id of ["alfonzo-core", "onspace", "money-os", "kalshi-bot", "sophia", "music", "books"]) {
     assert.ok(surfaces.some((s) => s.id === id), `${id} migrated`);
   }
-  assert.deepEqual(surfaces.filter((s) => s.verification === "this-app").map((s) => s.id), ["sophia-command-center"]);
+  assert.deepEqual(surfaces.filter((s) => s.verification === "this-app").map((s) => s.id), ["command-center"]);
+  // Hierarchy: Command Center contains Sophia; AlfonzoCore is Sophia's kernel.
+  const byId = new Map(surfaces.map((s) => [s.id, s]));
+  assert.equal(byId.get("command-center")?.layer, "container");
+  assert.equal(byId.get("command-center")?.parent, null);
+  assert.equal(byId.get("sophia")?.layer, "sophia");
+  assert.equal(byId.get("sophia")?.parent, "command-center");
+  assert.equal(byId.get("alfonzo-core")?.layer, "kernel");
+  assert.equal(byId.get("alfonzo-core")?.parent, "sophia");
+  for (const s of surfaces) {
+    if (s.parent) assert.ok(byId.has(s.parent), `${s.id} parent exists`);
+    if (s.layer === "surface") assert.equal(s.verification, "not-verified");
+  }
   for (const s of surfaces) assert.match(s.provenance.source, /AlfonzoCore@b968ffb/);
   assert.throws(() => { (PROJECT_SURFACES as unknown as unknown[]).push({}); });
   assert.throws(() => { (PROJECT_SURFACES[1] as { verification: string }).verification = "this-app"; });
@@ -36,6 +48,11 @@ test("routing follows AlfonzoCore precedence with whole-word matching", () => {
   assert.match(retrieve.rule, /not a new subject/);
   assert.ok(retrieve.relatedProjects.some((p) => p.id === "music"));
   assert.equal(retrieve.executes, false);
+  assert.deepEqual(retrieve.path, ["Command Center", "Creation (your own lines only)"]);
+  assert.equal(retrieve.routedBy, "Command Center › Sophia › AlfonzoCore kernel");
+  assert.deepEqual(routeRequest("kalshi odds").path, ["Command Center", "Money Bot"]);
+  // Hierarchy records are never offered as "related outside projects".
+  assert.ok(!routeRequest("sophia, teach me").relatedProjects.some((p) => p.id === "sophia"));
 });
 
 test("routing label never changes DocBot category or gates", () => {

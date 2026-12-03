@@ -7,6 +7,7 @@ import { downloadJournalBackup } from "../lib/journal-backup";
 import {
   CommandCenterWorkspace,
   type CommandPreview as WorkspaceCommand,
+  type DeskConfig,
   type ExistingTarget,
   type WorkspaceMoneyBotSnapshot,
   type WorkspaceNextAction,
@@ -114,6 +115,7 @@ export function S3CommandCenter({ onOpenExisting, moneyBot }: S3CommandCenterPro
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [projects, setProjects] = useState<readonly ProjectSurface[] | null>(null);
+  const [deskConfig, setDeskConfig] = useState<DeskConfig | null>(null);
 
   const refresh = useCallback(async () => {
     setBusy(true);
@@ -155,6 +157,9 @@ export function S3CommandCenter({ onOpenExisting, moneyBot }: S3CommandCenterPro
     void requestJson<{ surfaces: ProjectSurface[] }>("/api/desk/projects")
       .then((result) => setProjects(result.surfaces))
       .catch(() => setProjects(null));
+    void requestJson<DeskConfig>("/api/desk/status")
+      .then((status) => setDeskConfig({ xai: Boolean(status.xai), kalshiKey: Boolean(status.kalshiKey), approvalPassword: Boolean(status.approvalPassword), odds: Boolean(status.odds) }))
+      .catch(() => setDeskConfig(null));
     try {
       setHistory(expirePendingCommandHistory().map(mapCommand));
     } catch (cause) {
@@ -318,6 +323,7 @@ export function S3CommandCenter({ onOpenExisting, moneyBot }: S3CommandCenterPro
       history={history}
       pendingPreview={pendingPreview}
       projects={projects}
+      deskConfig={deskConfig}
       busy={busy}
       error={error}
       onRefresh={() => void refresh()}

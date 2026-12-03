@@ -582,7 +582,7 @@ function noModelRecord(tab: string, market: RawMarket | null, now: Date, sportsN
     expires_at: market?.close_time || new Date(now.getTime() + 60 * 60_000).toISOString(),
     summary: [
       `${tab}: no model, so this is not a suggested bet.`,
-      market ? `Sample market ${market.ticker} at ${price || "—"}.` : "No open sample market was returned.",
+      market ? `Example open market ${market.ticker} at ${price || "—"} (real Kalshi listing, not priced by a model).` : "No open market was returned for this tab.",
       `${trigger}. WATCH.`,
     ],
     approval: "none",

@@ -61,10 +61,10 @@ const CATALOG: S3RegistryModule[] = [
   {
     id: "polymarket",
     name: "Polymarket",
-    purpose: "No Polymarket functionality is connected to this app.",
+    purpose: "No Polymarket connector. Polymarket rows that appear in a Money Bot scan file are shown read-only; nothing is sent.",
     status: "not-connected",
     planned: false,
-    connectionDescription: "No app-side Polymarket connector is configured.",
+    connectionDescription: "No app-side Polymarket connector is configured. Scan-only rows stay manual review only.",
     lastVerifiedHealthAt: null,
     capabilities: [],
     purposeVerified: true,

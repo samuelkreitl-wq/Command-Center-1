@@ -337,3 +337,18 @@
 .ccw-registry-meta { font-family: var(--ccw-mono, ui-monospace, monospace); font-size: 11px; text-transform: uppercase; letter-spacing: .06em; opacity: .7; }
 .ccw-registry-notes { opacity: .8; }
 @media (max-width: 720px) { .ccw-registry li { grid-template-columns: 1fr; } }
+
+.ccw-nav-planned { font-weight: 400; color: var(--ccw-dim, rgba(255,255,255,.45)); text-transform: lowercase; }
+.ccw-tools { margin: 22px 0; }
+.ccw-tools-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 10px; }
+.ccw-tool { border: 1px solid var(--ccw-line, rgba(255,255,255,.08)); padding: 14px; display: grid; gap: 8px; align-content: start; }
+.ccw-tool p { margin: 0; font-size: 12px; opacity: .78; line-height: 1.5; }
+.ccw-tool-top { display: flex; justify-content: space-between; gap: 8px; align-items: baseline; flex-wrap: wrap; }
+.ccw-tool-state { font: 10px "DM Mono", monospace; text-transform: uppercase; letter-spacing: .05em; }
+.ccw-tool-state[data-tone="ok"] { color: var(--ccw-accent, #b6d36b); }
+.ccw-tool-state[data-tone="limited"] { color: #d9b45b; }
+.ccw-tool-state[data-tone="locked"] { color: #e08a7a; }
+.ccw-tool-state[data-tone="unknown"] { opacity: .6; }
+.ccw-tool button { justify-self: start; }
+.ccw-hierarchy li[data-layer="sophia"] .ccw-registry-name { padding-left: 14px; }
+.ccw-hierarchy li[data-layer="kernel"] .ccw-registry-name { padding-left: 28px; }

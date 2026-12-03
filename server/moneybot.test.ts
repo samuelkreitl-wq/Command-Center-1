@@ -124,29 +124,65 @@ test("settings path uses the explicit file, then the shared directory, then the 
   assert.equal(resolveSettingsPath({}, () => false), path.join(process.cwd(), "data", "runtime_settings.json"));
 });
 
-test("hourly picks label a sample when no scan exists and do not bump under the floor", async () => {
-  const dir = mkdtempSync(path.join(tmpdir(), "moneybot-sample-"));
+// Test-only scan fixture. The running app never fills in sample rows.
+function writeFixtureScan(dir: string): void {
+  const scans = path.join(dir, "scans");
+  mkdirSync(scans, { recursive: true });
+  writeFileSync(path.join(scans, "latest.json"), JSON.stringify({
+    finishedAt: "2026-11-27T12:00:00.000Z",
+    pass: [
+      { id: "fixture-nyc-high", title: "Fixture: New York high above 70°F", ticker: "FIXTURE-NYC-70", side: "YES", price: 0.4, fair_prob: 0.58, verdict: "PASS", net_edge_cents: 12, quarter_kelly_usd: 18, url: "https://kalshi.com/markets/fixture-nyc-70" },
+      { id: "fixture-btc-round", title: "Fixture: Bitcoin above a round strike", ticker: "FIXTURE-BTC-ROUND", side: "NO", price: 0.46, fair_prob: 0.61, verdict: "PASS", net_edge_cents: 8, quarter_kelly_usd: 2, venues: [{ venue: "kalshi", url: "https://kalshi.com/markets/fixture-btc-round" }] },
+      { id: "fixture-poly", title: "Fixture: Polymarket contract", ticker: "FIXTURE-POLY", side: "YES", price: 0.42, spread: 0.03, fair_prob: 0.55, verdict: "PASS", net_edge_cents: 8, quarter_kelly_usd: 12, venues: [{ venue: "polymarket", url: "https://polymarket.com/event/fixture", spread: 0.03 }], clob_token_ids: [] },
+    ],
+  }));
+}
+
+test("hourly picks are empty and labeled unavailable when no scan exists", async () => {
+  const dir = mkdtempSync(path.join(tmpdir(), "moneybot-noscan-"));
   try {
     await withApi(envIn(dir), async (base) => {
       const body = await (await fetch(`${base}/api/moneybot/hourly`)).json() as {
-        sample: boolean;
-        label: string;
+        source: string; sample: boolean; label: string; picks: unknown[]; catalog: unknown[];
+      };
+      assert.equal(body.source, "unavailable");
+      assert.equal(body.sample, false);
+      assert.match(body.label, /No scan file/);
+      assert.deepEqual(body.picks, []);
+      assert.deepEqual(body.catalog, []);
+      const suggest = await fetch(`${base}/api/moneybot/suggest?q=NYC`);
+      assert.equal(suggest.status, 404);
+      const dry = await post(base, "/api/moneybot/dry-run-order", { id: "sample-nyc-high" });
+      assert.equal(dry.status, 404);
+      assert.equal(dry.json.executed, false);
+    });
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("scan picks do not bump under the floor and Polymarket stays scan-only", async () => {
+  const dir = mkdtempSync(path.join(tmpdir(), "moneybot-floor-"));
+  writeFixtureScan(dir);
+  try {
+    await withApi(envIn(dir), async (base) => {
+      const body = await (await fetch(`${base}/api/moneybot/hourly`)).json() as {
+        source: string;
         polymarket_scan: string;
         polymarket_keyless_note: string;
         picks: Array<Record<string, unknown>>;
       };
-      assert.equal(body.sample, true);
-      assert.match(body.label, /Sample fallback/);
+      assert.equal(body.source, "live");
       assert.equal(body.polymarket_scan, "keyless");
       assert.equal(body.polymarket_keyless_note, POLYMARKET_KEYLESS_NOTE);
-      const low = body.picks.find((pick) => pick.id === "sample-btc-round");
+      const low = body.picks.find((pick) => pick.id === "fixture-btc-round");
       assert.ok(low);
       assert.equal(low.quarter_kelly_usd, 2);
       assert.equal(low.floor_usd, 5);
       assert.equal(low.verdict, "SKIP");
       assert.equal(low.eligible, false);
       assert.match(String(low.reason), /Strict no-bumping/);
-      const poly = body.picks.find((pick) => pick.id === "sample-poly");
+      const poly = body.picks.find((pick) => pick.id === "fixture-poly");
       assert.ok(poly);
       assert.equal(poly.manual_only, true);
       assert.equal(poly.eligible, false);
@@ -222,9 +258,10 @@ test("a live scan feeds hourly picks and the market selector, including a Polyma
 test("dry-run records a Kalshi pick and never calls live execution", async () => {
   const dir = mkdtempSync(path.join(tmpdir(), "moneybot-dry-"));
   let calls = 0;
+  writeFixtureScan(dir);
   try {
     await withApi(envIn(dir), async (base) => {
-      const saved = await post(base, "/api/moneybot/dry-run-order", { id: "sample-nyc-high" });
+      const saved = await post(base, "/api/moneybot/dry-run-order", { id: "fixture-nyc-high" });
       assert.equal(saved.status, 200);
       assert.equal(saved.json.confirmation, "Dry Run Recorded");
       assert.equal(saved.json.live, false);
@@ -233,7 +270,7 @@ test("dry-run records a Kalshi pick and never calls live execution", async () =>
       const log = readFileSync(path.join(dir, "dry-runs.jsonl"), "utf8");
       assert.match(log, /Dry Run Recorded/);
       assert.equal(/portfolio\/events\/orders|placeConfirmedOrder/.test(log), false);
-      const live = await post(base, "/api/moneybot/dry-run-order", { id: "sample-nyc-high", live: true });
+      const live = await post(base, "/api/moneybot/dry-run-order", { id: "fixture-nyc-high", live: true });
       assert.equal(live.status, 403);
       assert.match(String(live.json.error), /Nothing was sent/);
       assert.equal(calls, 0);
