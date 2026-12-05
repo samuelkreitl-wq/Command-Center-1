@@ -9,6 +9,8 @@
     "start": "NODE_ENV=production tsx server/index.ts",
     "test": "tsx --test money-os-desk/src/lib/*.test.ts server/*.test.ts",
     "scan": "tsx server/live-scan.ts",
+    "early-warning:check": "tsx server/early-warning-cli.ts check",
+    "early-warning:backtest": "tsx server/early-warning-cli.ts backtest",
     "test:browser": "playwright test"
   },
   "dependencies": {
@@ -26,4 +28,3 @@
     "vite": "^6.4.0"
   }
 }
-

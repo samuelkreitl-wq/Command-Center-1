@@ -6,6 +6,7 @@ import type { RouteLabel } from "../../../../server/routing";
 import type { DomainRecall } from "../../../../server/continuity";
 import { CreationWorkspace } from "./CreationWorkspace";
 import { HourlyForecastPanel } from "./HourlyForecastPanel";
+import { EarlyWarningPanel } from "./EarlyWarningPanel";
 import "./command-center-workspace.css";
 
 export type WorkspaceModuleStatus = "Available" | "Offline" | "Planned" | "Not connected";
@@ -463,6 +464,7 @@ export function CommandCenterWorkspace({
             )}
             {group === "creation" && <CreationWorkspace />}
             {group === "money-bot" && <MoneyBotTools config={deskConfig} onOpen={onOpenExisting} />}
+            {group === "money-bot" && <EarlyWarningPanel />}
             {group === "money-bot" && (
               <HourlyForecastPanel
                 snapshot={hourlyForecast}

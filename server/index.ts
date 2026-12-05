@@ -19,6 +19,7 @@ import { listProjectSurfaces } from "./project-registry.js";
 import { checkContinuity, S3_INVARIANTS } from "./continuity.js";
 import { readFileSync } from "node:fs";
 import { handleMoneybot, readStakeFloor } from "./moneybot.js";
+import { buildEarlyWarningPayload, startEarlyWarningMonitor } from "./early-warning.js";
 
 const HOST = "0.0.0.0";
 const PORT = Number(process.env.PORT || 5000);
@@ -112,6 +113,11 @@ export async function handleApi(req: IncomingMessage, res: ServerResponse, env: 
     if (req.method === "POST" && commandDecision) {
       const command = transitionCommand(commandDecision[1], commandDecision[2] as "confirm" | "decline", new Date(), deskRoot(env));
       send(res, 200, { command });
+      return true;
+    }
+    if (req.method === "GET" && url.pathname === "/api/desk/early-warning") {
+      // Read-only: assembles stored snapshots, runs and alerts. Never triggers a fetch or an order.
+      send(res, 200, buildEarlyWarningPayload(env));
       return true;
     }
     if (req.method === "GET" && url.pathname === "/api/desk/scan/latest") {
@@ -284,6 +290,7 @@ export function start(env: Record<string, string | undefined> = process.env): vo
     }, 2000);
   }
   startHourlyScanner(() => runScan({ env }).then(() => undefined));
+  startEarlyWarningMonitor(env);
 }
 
 const isMain = process.argv[1] && import.meta.url === pathToFileURL(path.resolve(process.argv[1])).href;

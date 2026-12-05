@@ -8,6 +8,17 @@ const ALLOWED_HOSTS = new Set([
   "api.weather.com",
   "api.the-odds-api.com",
   "api.x.ai",
+  // Early-warning layer: free public market, derivatives, sentiment and news sources (read-only GETs).
+  "www.okx.com",
+  "www.deribit.com",
+  "api.alternative.me",
+  "cointelegraph.com",
+  "www.theblock.co",
+  "decrypt.co",
+  "www.coindesk.com",
+  "www.federalreserve.gov",
+  "www.sec.gov",
+  "farside.co.uk",
 ]);
 
 export function assertAllowedUrl(url: string): URL {
@@ -42,6 +53,27 @@ export async function fetchJson(url: string, init?: RequestInit): Promise<unknow
     throw err;
   }
   return body;
+}
+
+/** Text fetch (RSS / HTML) with the same host allowlist. Throws on non-2xx with `status` set. */
+export async function fetchText(url: string, init?: RequestInit): Promise<string> {
+  assertAllowedUrl(url);
+  const res = await fetch(url, {
+    ...init,
+    headers: {
+      Accept: "application/rss+xml, application/xml, text/xml, text/html;q=0.8",
+      "User-Agent": "money-os-desk/1.0 (personal research monitor; read-only)",
+      ...(init?.headers || {}),
+    },
+    signal: init?.signal ?? AbortSignal.timeout(15000),
+  });
+  const text = await res.text();
+  if (!res.ok) {
+    const err = new Error(`HTTP ${res.status} ${new URL(url).hostname}`);
+    (err as Error & { status?: number }).status = res.status;
+    throw err;
+  }
+  return text;
 }
 
 export async function mapPool<T, R>(items: T[], limit: number, fn: (item: T) => Promise<R>): Promise<R[]> {
