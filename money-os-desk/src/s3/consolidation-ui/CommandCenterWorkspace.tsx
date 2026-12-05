@@ -7,6 +7,7 @@ import type { DomainRecall } from "../../../../server/continuity";
 import { CreationWorkspace } from "./CreationWorkspace";
 import { HourlyForecastPanel } from "./HourlyForecastPanel";
 import { EarlyWarningPanel } from "./EarlyWarningPanel";
+import { SophiaChat } from "./SophiaChat";
 import "./command-center-workspace.css";
 
 export type WorkspaceModuleStatus = "Available" | "Offline" | "Planned" | "Not connected";
@@ -116,7 +117,7 @@ export type CommandCenterWorkspaceProps = {
   onOpenExisting: (target: ExistingTarget) => void;
 };
 
-type View = "home" | "detail" | "integrations" | "docbot" | "architecture";
+type View = "home" | "detail" | "integrations" | "docbot" | "architecture" | "sophia";
 type WorkspaceGroup = "vessel" | "creation" | "palette" | "money-bot" | "code-bot" | "research";
 
 const PRIMARY_TABS: { id: WorkspaceGroup; label: string; description: string; planned?: true }[] = [
@@ -152,6 +153,7 @@ const INTEGRATION_ORDER = [
 ];
 
 const NAV: { id: View; label: string }[] = [
+  { id: "sophia", label: "Sophia" },
   { id: "integrations", label: "System & Integrations" },
   { id: "docbot", label: "DocBot" },
   { id: "architecture", label: "Architecture / status" },
@@ -181,7 +183,7 @@ function MoneyBotTools({ config, onOpen }: { config: DeskConfig | null; onOpen: 
     { target: "kalshi", name: "Hourly picks", detail: "Reads the saved hourly scan. An empty scan shows as empty.", state: { label: "Works without keys", tone: "ok" } },
     { target: "moneybot-scan", name: "Money Bot scan", detail: "Quarter-Kelly suggestions from a scan file. Dry run only; nothing is sent.", state: { label: "Dry run only", tone: "ok" } },
     { target: "sports-analyzer", name: "Sports arb", detail: "Sportsbook line comparison.", state: state(Boolean(config?.odds), "Odds key set", "Unavailable: odds key not set") },
-    { target: "assistant", name: "Assistant", detail: "Talks through picks. Without a key it only returns the scan summary.", state: state(Boolean(config?.xai), "xAI key set", "Limited: xAI key not set") },
+    { target: "assistant", name: "Sophia chat", detail: "General Command Center conversation with Grok or a local Ollama model.", state: { label: "Open Sophia", tone: "ok" } },
     { target: "orders", name: "Place bet", detail: "Kalshi order screen. Needs Kalshi keys and the approval password; refuses orders otherwise.", state: state(Boolean(config?.kalshiKey && config?.approvalPassword), "Gated by password", "Locked: keys or password not set", "locked") },
     { target: "guide", name: "How to use", detail: "Step-by-step guide to the desk.", state: { label: "Available", tone: "ok" } },
   ];
@@ -367,6 +369,7 @@ export function CommandCenterWorkspace({
     integrations: "System & Integrations",
     docbot: "DocBot command intake",
     architecture: "Architecture / status",
+    sophia: "Sophia",
   };
 
   return (
@@ -410,6 +413,7 @@ export function CommandCenterWorkspace({
               {view === "integrations" && "App-side connection state only. Provider mentions, workspace access, and credentials are not proof that this app can connect."}
               {view === "docbot" && "Preview a request in plain language. This release uses deterministic command preview only; no AI model is invoked."}
               {view === "architecture" && "Boundaries and verified status, without implying that a tool or model is connected when it is not."}
+              {view === "sophia" && "Chat with Sophia using an available Grok or local Ollama model. ACE is the decision framework; AlfonzoCore is the kernel."}
             </p>
           </div>
           {view === "detail" && <button type="button" className="ccw-button" onClick={() => setView("home")}>Back to {groupLabel}</button>}
@@ -463,7 +467,10 @@ export function CommandCenterWorkspace({
               </section>
             )}
             {group === "creation" && <CreationWorkspace />}
-            {group === "money-bot" && <MoneyBotTools config={deskConfig} onOpen={onOpenExisting} />}
+            {group === "money-bot" && <MoneyBotTools config={deskConfig} onOpen={(target) => {
+              if (target === "assistant") setView("sophia");
+              else onOpenExisting(target);
+            }} />}
             {group === "money-bot" && <EarlyWarningPanel />}
             {group === "money-bot" && (
               <HourlyForecastPanel
@@ -596,6 +603,8 @@ export function CommandCenterWorkspace({
             </section>
           </div>
         )}
+
+        {view === "sophia" && <SophiaChat />}
 
         {view === "architecture" && (
           <>

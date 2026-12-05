@@ -26,6 +26,8 @@ Read from the environment. Do not commit values. Names:
 | `MONEY_DESK_APPROVAL_PASSWORD` | Approval password. Compared in constant time. Missing or wrong rejects the order. |
 | `XAI_API_KEY` | xAI chat completions. The assistant shows a needs-key state without it. |
 | `XAI_MODEL` | Optional model name. Defaults to `grok-4`. |
+| `SOPHIA_LOCAL_BASE_URL` | Optional loopback Ollama URL for Sophia chat. Defaults to `http://127.0.0.1:11434`; Ollama must run in the same server environment. |
+| `SOPHIA_LOCAL_MODEL` | Optional installed Ollama model name. Defaults to `llama3.2`. |
 | `ODDS_API_KEY` | The Odds API. Sports arbitrage shows a needs-key state without it. |
 | `WEATHER_COMPANY_API_KEY` | Optional Weather Company daily forecast. Without it that source is marked unreachable. |
 | `MONEY_DESK_ASSUMED_BANKROLL` | Optional dollars used only to illustrate quarter Kelly when shard cash cannot be read. |

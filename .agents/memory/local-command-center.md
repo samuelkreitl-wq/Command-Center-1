@@ -20,6 +20,12 @@ The consolidated app is named **Sophia Command Center**. One shared ACE rule (ac
 
 **How to apply:** Route new decision logic through ACE rather than adding another rule set. Sibling Replit projects are not readable from this workspace; GitHub (samuelkreitl-wq) and GitLab are readable through connectors. Read remote state through the API, not git fetch. alfonzcore is a strict subset of AlfonzoCore.
 
+Sophia is the name of the Command Center conversational assistant. The user chose both optional Grok and local-model providers. ACE is the decision framework; AlfonzoCore is the kernel.
+
+**Why:** The user clarified the assistant's identity and requested both provider choices.
+
+**How to apply:** Keep Grok optional; prefer local inference when configured. Never describe ACE or AlfonzoCore as the model itself.
+
 ## AlfonzoCore consolidation (2026-12-03)
 - GitHub AlfonzoCore is migrated (registry, routing, memory-first logging, failure rule). The three Replit AlfonzoCore projects are unreadable from here; the owner must push them to GitHub or upload zips.
 - DocBot server logs must stay metadata-only (no request text). **Why:** DocBot history was promised browser-only.

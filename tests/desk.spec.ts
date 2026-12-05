@@ -193,9 +193,15 @@ test("exactly five primary workspaces keep Bitcoin and Kalshi inside Money Bot",
     await expect(page.getByText("No capabilities were supplied for this module.")).toBeVisible();
   }
   const utilities = page.getByRole("navigation", { name: "Workspace utilities", exact: true });
-  await expect(utilities.getByRole("button")).toHaveText(["Research", "System & Integrations", "DocBot", "Architecture / status"]);
+  await expect(utilities.getByRole("button")).toHaveText(["Research", "Sophia", "System & Integrations", "DocBot", "Architecture / status"]);
+  await utilities.getByRole("button", { name: "Sophia", exact: true }).click();
+  await expect(page.getByRole("heading", { name: "Chat with Sophia", exact: true })).toBeVisible();
+  await expect(page.getByRole("region", { name: "Sophia assistant" }).getByText(/ACE is the decision framework/)).toBeVisible();
   await utilities.getByRole("button", { name: "Research", exact: true }).click();
   await expect(page.getByRole("heading", { name: "Research", exact: true })).toBeVisible();
+  await primary.getByRole("button", { name: "Money Bot", exact: true }).click();
+  await page.getByRole("region", { name: "Money Bot tools" }).getByRole("button", { name: "Go to Sophia chat", exact: true }).click();
+  await expect(page.getByRole("heading", { name: "Chat with Sophia", exact: true })).toBeVisible();
   await primary.getByRole("button", { name: "Money Bot", exact: true }).click();
   await mockFeeds(page);
   await page.getByRole("region", { name: "Money Bot modules", exact: true })

@@ -20,6 +20,7 @@ import { checkContinuity, S3_INVARIANTS } from "./continuity.js";
 import { readFileSync } from "node:fs";
 import { handleMoneybot, readStakeFloor } from "./moneybot.js";
 import { buildEarlyWarningPayload, startEarlyWarningMonitor } from "./early-warning.js";
+import { chatWithSophia, checkSophiaProviders } from "./sophia-chat.js";
 
 const HOST = "0.0.0.0";
 const PORT = Number(process.env.PORT || 5000);
@@ -78,6 +79,15 @@ export async function handleApi(req: IncomingMessage, res: ServerResponse, env: 
     }
     if (req.method === "GET" && url.pathname === "/api/desk/continuity") {
       send(res, 200, { ...checkContinuity(deskRoot(env)), invariants: S3_INVARIANTS });
+      return true;
+    }
+    if (req.method === "GET" && url.pathname === "/api/desk/sophia/status") {
+      send(res, 200, { name: "Sophia", kernel: "AlfonzoCore", decisionFramework: "ACE", providers: await checkSophiaProviders(env) });
+      return true;
+    }
+    if (req.method === "POST" && url.pathname === "/api/desk/sophia/chat") {
+      const body = await readBody(req);
+      send(res, 200, await chatWithSophia({ provider: body.provider, messages: body.messages, env }));
       return true;
     }
     if (req.method === "GET" && url.pathname === "/api/desk/hourly-forecast") {
