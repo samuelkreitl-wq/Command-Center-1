@@ -1,8 +1,16 @@
 import { createReadStream, existsSync, statSync } from "node:fs";
-import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
+import { type IncomingMessage, type ServerResponse } from "node:http";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
 import { Readable } from "node:stream";
+import express from "express";
+import { clerkClient, clerkMiddleware, getAuth } from "@clerk/express";
+import { publishableKeyFromHost } from "@clerk/shared/keys";
+import {
+  CLERK_PROXY_PATH,
+  clerkProxyMiddleware,
+  getClerkProxyHost,
+} from "./middlewares/clerkProxyMiddleware.js";
 import { findArbs } from "./arb.js";
 import { handleChat } from "./chat.js";
 import { fetchMarket, fetchOrderbook } from "./kalshi-public.js";
@@ -11,7 +19,7 @@ import { passwordConfigured } from "./password.js";
 import { placeConfirmedOrder, previewOrder, type OrderRequest } from "./orders.js";
 import { runScan, serverEdgeFor } from "./scan.js";
 import { startHourlyScanner } from "./scheduler.js";
-import { deskRoot, readHistory, readOrderLog } from "./store.js";
+import { deskRoot, readCommandCenterEvents, readHistory, readOrderLog } from "./store.js";
 import { createProject, CreationError, listProjectViews, updateProject } from "./creation.js";
 import { buildCommandCenterStatus, persistCommandCenterStatus, previewCommand, transitionCommand } from "./command-center.js";
 import { loadHourlyForecast } from "./hourly-forecast.js";
@@ -21,6 +29,7 @@ import { readFileSync } from "node:fs";
 import { handleMoneybot, readStakeFloor } from "./moneybot.js";
 import { buildEarlyWarningPayload, startEarlyWarningMonitor } from "./early-warning.js";
 import { chatWithSophia, checkSophiaProviders } from "./sophia-chat.js";
+import { canAccessDeveloperConsole } from "./developer-auth.js";
 
 const HOST = "0.0.0.0";
 const PORT = Number(process.env.PORT || 5000);
@@ -83,6 +92,39 @@ export async function handleApi(req: IncomingMessage, res: ServerResponse, env: 
     }
     if (req.method === "GET" && url.pathname === "/api/desk/sophia/status") {
       send(res, 200, { name: "Sophia", kernel: "AlfonzoCore", decisionFramework: "ACE", providers: await checkSophiaProviders(env) });
+      return true;
+    }
+    if (req.method === "GET" && url.pathname === "/api/desk/developer/diagnostics") {
+      const root = deskRoot(env);
+      const eventFile = path.join(root, "command-center", "events.jsonl");
+      const activity = readCommandCenterEvents(root, 50).map((event) => ({
+        id: typeof event.id === "string" ? event.id : null,
+        eventType: typeof event.eventType === "string" ? event.eventType : "unknown",
+        recordedAt: typeof event.recordedAt === "string" ? event.recordedAt : null,
+        phase: typeof event.phase === "string" ? event.phase : null,
+        domain: typeof event.domain === "string" ? event.domain : null,
+        intent: typeof event.intent === "string" ? event.intent : null,
+        status: typeof event.status === "string" ? event.status : null,
+        aceOutcome: typeof event.aceOutcome === "string" ? event.aceOutcome : null,
+      }));
+      let activityLogBytes = 0;
+      if (existsSync(eventFile)) activityLogBytes = statSync(eventFile).size;
+      const memory = process.memoryUsage();
+      send(res, 200, {
+        generatedAt: new Date().toISOString(),
+        runtime: {
+          nodeVersion: process.version,
+          uptimeSeconds: Math.floor(process.uptime()),
+          rssBytes: memory.rss,
+          heapUsedBytes: memory.heapUsed,
+        },
+        continuity: checkContinuity(root),
+        activityLog: {
+          fileBytes: activityLogBytes,
+          recentEvents: activity,
+          serverOutputRetained: false,
+        },
+      });
       return true;
     }
     if (req.method === "POST" && url.pathname === "/api/desk/sophia/chat") {
@@ -235,11 +277,57 @@ function serveStatic(req: IncomingMessage, res: ServerResponse): void {
 export function start(env: Record<string, string | undefined> = process.env): void {
   const production = env.NODE_ENV === "production";
   let vite: { middlewares: (req: IncomingMessage, res: ServerResponse, next: () => void) => void } | null = null;
-  const server = createServer(async (req, res) => {
+  const app = express();
+
+  app.use(CLERK_PROXY_PATH, clerkProxyMiddleware());
+  app.use(
+    clerkMiddleware((req) => ({
+      publishableKey: publishableKeyFromHost(
+        getClerkProxyHost(req) ?? "",
+        process.env.CLERK_PUBLISHABLE_KEY,
+      ),
+    })),
+  );
+
+  app.use(async (req, res, next) => {
+    if (!req.path.startsWith("/api/desk/developer")) {
+      next();
+      return;
+    }
+    if (!env.CLERK_SECRET_KEY) {
+      res.status(503).json({ error: "Developer access is unavailable because sign-in is not configured." });
+      return;
+    }
+    const { userId } = getAuth(req);
+    if (!userId) {
+      res.status(401).json({ error: "Sign in to check Developer Console access." });
+      return;
+    }
+    try {
+      const user = await clerkClient.users.getUser(userId);
+      const role = user.publicMetadata?.role;
+      const canAccess = canAccessDeveloperConsole(role);
+      if (req.path === "/api/desk/developer/access") {
+        res.status(200).json({ canAccess });
+        return;
+      }
+      if (!canAccess) {
+        res.status(403).json({ error: "This account is not authorized for the Developer Console." });
+        return;
+      }
+      next();
+    } catch (error) {
+      console.error("Developer role check failed", error instanceof Error ? error.message : "unknown error");
+      res.status(503).json({ error: "Developer access could not be verified." });
+    }
+  });
+
+  app.use(async (req, res) => {
     try {
       const url = req.url || "/";
       if (url.startsWith("/api/desk")) {
-        await handleApi(req, res, env);
+        const handled = await handleApi(req, res, env);
+        if (!handled) res.status(404).json({ error: "Unknown desk route" });
         return;
       }
       if (url.startsWith("/api/moneybot")) {
@@ -265,7 +353,7 @@ export function start(env: Record<string, string | undefined> = process.env): vo
       res.writeHead(502, { "Content-Type": "text/plain" }).end(error instanceof Error ? error.message : "proxy error");
     }
   });
-  server.listen(PORT, HOST, () => {
+  const server = app.listen(PORT, HOST, () => {
     console.log(`Money desk listening on ${HOST}:${PORT}`);
   });
   if (!production) {

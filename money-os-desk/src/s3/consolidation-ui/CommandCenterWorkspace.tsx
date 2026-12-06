@@ -44,6 +44,37 @@ export type WorkspaceArchitecture = {
   notes?: readonly { label: string; value: string; explanation?: string }[];
 };
 
+export type DeveloperAccessState = "checking" | "signed-out" | "denied" | "authorized" | "unavailable";
+export type DeveloperDiagnosticsSnapshot = {
+  generatedAt: string;
+  runtime: {
+    nodeVersion: string;
+    uptimeSeconds: number;
+    rssBytes: number;
+    heapUsedBytes: number;
+  };
+  continuity: {
+    logging: "ok" | "failed";
+    memory: "ok" | "degraded";
+    state: "normal" | "degraded";
+    detail: string[];
+  };
+  activityLog: {
+    fileBytes: number;
+    serverOutputRetained: boolean;
+    recentEvents: Array<{
+      id: string | null;
+      eventType: string;
+      recordedAt: string | null;
+      phase: string | null;
+      domain: string | null;
+      intent: string | null;
+      status: string | null;
+      aceOutcome: string | null;
+    }>;
+  };
+};
+
 export type WorkspaceStatusSnapshot = {
   checkedAt: string | null;
   modules: readonly WorkspaceModule[];
@@ -104,6 +135,9 @@ export type CommandCenterWorkspaceProps = {
   pendingPreview: CommandPreview | null;
   projects?: readonly ProjectSurface[] | null;
   deskConfig?: DeskConfig | null;
+  developerAccess: DeveloperAccessState;
+  developerDiagnostics: DeveloperDiagnosticsSnapshot | null;
+  developerDiagnosticsError: string | null;
   busy: boolean;
   error: string | null;
   onRefresh: () => void;
@@ -115,20 +149,24 @@ export type CommandCenterWorkspaceProps = {
   onConfirm: (id: string) => Promise<CommandPreview | null>;
   onDecline: (id: string) => Promise<CommandPreview | null>;
   onOpenExisting: (target: ExistingTarget) => void;
+  onDeveloperSignIn: () => void;
+  onDeveloperSignOut: () => void;
+  onRefreshDeveloperAccess: () => void;
+  onRefreshDeveloperDiagnostics: () => void;
 };
 
-type View = "home" | "detail" | "integrations" | "docbot" | "architecture" | "sophia";
+type View = "home" | "detail" | "integrations" | "docbot" | "architecture" | "configuration" | "sophia";
 type WorkspaceGroup = "vessel" | "creation" | "palette" | "money-bot" | "code-bot" | "research";
+type OperatingMode = "user" | "developer";
 
 const PRIMARY_TABS: { id: WorkspaceGroup; label: string; description: string; planned?: true }[] = [
-  { id: "vessel", label: "Vessel", planned: true, description: "Body, movement and recovery. These modules are planned; no tracking or health connection is available yet." },
+  { id: "money-bot", label: "Money Desk", description: "Existing financial tools in one place. Bitcoin Money Bot opens the existing Money Desk BTC functionality; it is not a newly connected external bot. Trading safeguards remain in their existing destinations." },
   { id: "creation", label: "Creation", description: "Creation Bot with Electronic Alchemy: reflection, a meaning-first poem, your own lyric bank and arrangement, optional visual direction and money planning. Every line is yours; nothing is generated." },
   { id: "palette", label: "Palette", planned: true, description: "Visual references and style exploration. This is a planned workspace; no design tools are connected." },
-  { id: "money-bot", label: "Money Bot", description: "Existing financial tools in one place. Bitcoin Money Bot opens the existing Money Desk BTC functionality; it is not a newly connected external bot. Kalshi, sports and poker stay inside Money Bot." },
-  { id: "code-bot", label: "Code Bot", planned: true, description: "Planned coding assistance and project review. No AI model, repository connection or code execution is available here." },
+  { id: "vessel", label: "Vessel", planned: true, description: "Body, movement and recovery. These modules are planned; no tracking or health connection is available yet." },
 ];
 
-const NON_FINANCIAL_IDS = ["vessel", "creation", "palette", "code-bot", "research"];
+const NON_FINANCIAL_IDS = ["vessel", "creation", "palette", "code-bot", "research", "poker-assistant"];
 
 const MODULE_ORDER = [
   "Bitcoin Money Bot",
@@ -146,17 +184,11 @@ const MODULE_ORDER = [
   "Code Bot",
 ];
 
-const INTEGRATION_ORDER = [
-  "Grok", "ChatGPT", "Claude", "Replit", "GitHub", "GitLab", "Vercel",
-  "Supabase", "Cursor", "Runnable", "Emergent", "Lovable", "DraftKings",
-  "FanDuel", "Underdog", "Kalshi", "Polymarket", "The Odds API",
-];
-
-const NAV: { id: View; label: string }[] = [
-  { id: "sophia", label: "Sophia" },
-  { id: "integrations", label: "System & Integrations" },
-  { id: "docbot", label: "DocBot" },
-  { id: "architecture", label: "Architecture / status" },
+const DEVELOPER_NAV: { id: View; label: string; description: string }[] = [
+  { id: "architecture", label: "System Architecture", description: "Architecture, status provenance and supplied project records." },
+  { id: "integrations", label: "Integrations", description: "Only integration records supplied by the application are shown." },
+  { id: "docbot", label: "Logs and Diagnostics", description: "Deterministic command previews and browser-local command history." },
+  { id: "configuration", label: "Testing and Configuration", description: "Available configuration flags and status checks; no tests are run here." },
 ];
 
 function timestamp(value?: string | null) {
@@ -297,6 +329,9 @@ export function CommandCenterWorkspace({
   pendingPreview,
   projects = null,
   deskConfig = null,
+  developerAccess,
+  developerDiagnostics,
+  developerDiagnosticsError,
   busy,
   error,
   onRefresh,
@@ -308,8 +343,13 @@ export function CommandCenterWorkspace({
   onConfirm,
   onDecline,
   onOpenExisting,
+  onDeveloperSignIn,
+  onDeveloperSignOut,
+  onRefreshDeveloperAccess,
+  onRefreshDeveloperDiagnostics,
 }: CommandCenterWorkspaceProps) {
   const [view, setView] = useState<View>("home");
+  const [mode, setMode] = useState<OperatingMode>("user");
   const [group, setGroup] = useState<WorkspaceGroup>("money-bot");
   const [selectedModuleId, setSelectedModuleId] = useState<string | null>(null);
   const [request, setRequest] = useState("");
@@ -350,6 +390,7 @@ export function CommandCenterWorkspace({
       setSelectedModuleId(null);
       setView("home");
     } else if (target === "integrations" || target === "architecture") {
+      setMode("developer");
       setSelectedModuleId(null);
       setView(target);
     } else {
@@ -366,9 +407,10 @@ export function CommandCenterWorkspace({
   const title: Record<View, string> = {
     home: groupLabel,
     detail: selectedModule?.name ?? "Module details",
-    integrations: "System & Integrations",
-    docbot: "DocBot command intake",
-    architecture: "Architecture / status",
+    integrations: "Integrations",
+    docbot: "Logs and Diagnostics",
+    architecture: "System Architecture",
+    configuration: "Testing and Configuration",
     sophia: "Sophia",
   };
 
@@ -377,42 +419,72 @@ export function CommandCenterWorkspace({
       <header className="ccw-topbar">
         <div className="ccw-brand">
           <div className="ccw-mark" aria-hidden="true">S3</div>
-          <div><div className="ccw-brand-name">Command Center</div><div className="ccw-brand-sub">Sophia inside · AlfonzoCore kernel</div></div>
+          <div><div className="ccw-brand-name">Sophia Command Center</div><div className="ccw-brand-sub">Sophia operates · AlfonzoCore kernel</div></div>
         </div>
         <div className="ccw-top-meta">
           <div className="ccw-checked">{snapshot ? `STATUS CHECKED · ${timestamp(snapshot.checkedAt)}` : "STATUS SNAPSHOT · NOT AVAILABLE"}</div>
           <button type="button" className="ccw-button ccw-compact" onClick={onRefresh} disabled={busy}>Refresh status</button>
+          {mode === "developer" && developerAccess === "authorized" && (
+            <button type="button" className="ccw-button ccw-compact" onClick={onDeveloperSignOut}>Sign out</button>
+          )}
         </div>
       </header>
 
-      <nav className="ccw-nav" aria-label="Primary workspaces">
-        {PRIMARY_TABS.map((item) => (
+      <nav className="ccw-mode-switch" aria-label="Operating modes">
+        <button type="button" aria-current={mode === "user" ? "page" : undefined} onClick={() => { setMode("user"); setView("home"); setGroup("money-bot"); setSelectedModuleId(null); }}>
+          <span className="ccw-mode-index">01</span><span><strong>User Workspace</strong><small>Everyday tools</small></span>
+        </button>
+        <button type="button" aria-current={mode === "developer" ? "page" : undefined} onClick={() => { setMode("developer"); setView("architecture"); setSelectedModuleId(null); }}>
+          <span className="ccw-mode-index">02</span><span><strong>Developer Console</strong><small>System operations</small></span>
+        </button>
+      </nav>
+      <nav className="ccw-nav" aria-label={mode === "user" ? "User Workspace" : "Developer Console"}>
+        {mode === "user" ? PRIMARY_TABS.map((item) => (
           <button type="button" key={item.id} aria-current={(view === "home" || view === "detail") && group === item.id ? "page" : undefined} onClick={() => { setGroup(item.id); setSelectedModuleId(null); setView("home"); }}>
             {item.label}{item.planned && <span className="ccw-nav-planned"> · planned</span>}
           </button>
-        ))}
-      </nav>
-      <nav className="ccw-utilities" aria-label="Workspace utilities">
-        <span>Utilities</span>
-        <button type="button" className="ccw-button ccw-compact" aria-current={group === "research" && (view === "home" || view === "detail") ? "page" : undefined} onClick={() => { setGroup("research"); setSelectedModuleId(null); setView("home"); }}>Research</button>
-        {NAV.map((item) => (
-          <button type="button" className="ccw-button ccw-compact" key={item.id} aria-current={view === item.id ? "page" : undefined} onClick={() => setView(item.id)}>
+        )) : DEVELOPER_NAV.map((item) => (
+          <button type="button" key={item.id} aria-current={view === item.id ? "page" : undefined} onClick={() => { setSelectedModuleId(null); setView(item.id); }} title={item.description}>
             {item.label}
           </button>
         ))}
       </nav>
 
+      {mode === "developer" && developerAccess !== "authorized" ? (
+        <main className="ccw-wrap ccw-access-gate">
+          <section className="ccw-panel">
+            <div className="ccw-panel-head">
+              <h1>Developer Console access</h1>
+              <Status value={developerAccess === "checking" ? "Checking" : developerAccess === "denied" ? "Not authorized" : developerAccess === "signed-out" ? "Sign-in required" : "Unavailable"} />
+            </div>
+            <div className="ccw-panel-body">
+              <p>
+                {developerAccess === "checking" && "Checking the signed-in account's Developer role with the server."}
+                {developerAccess === "signed-out" && "Sign in with the authorized account to open system architecture, integrations, diagnostics, and configuration."}
+                {developerAccess === "denied" && "This signed-in account does not have the Developer role. User Workspace remains available."}
+                {developerAccess === "unavailable" && "Developer access cannot be verified right now. No developer data is shown."}
+              </p>
+              <div className="ccw-actions">
+                {developerAccess === "signed-out" && <button type="button" className="ccw-button ccw-button-primary" onClick={onDeveloperSignIn}>Sign in</button>}
+                {developerAccess === "denied" && <button type="button" className="ccw-button" onClick={onDeveloperSignOut}>Sign out</button>}
+                {developerAccess !== "checking" && <button type="button" className="ccw-button" onClick={onRefreshDeveloperAccess}>Check access again</button>}
+              </div>
+            </div>
+          </section>
+        </main>
+      ) : (
       <main className="ccw-wrap ccw-reveal">
         <div className="ccw-heading">
           <div>
-            <div className="ccw-eyebrow">Personal system map / Samuel</div>
+            <div className="ccw-eyebrow">{mode === "user" ? "User Workspace / Personal system" : "Developer Console / Operational records"}</div>
             <h1>{title[view]}</h1>
             <p>
               {view === "home" && groupDescription}
               {view === "detail" && "Module record from the current status snapshot. Details are informational unless an existing destination is explicitly available."}
-              {view === "integrations" && "App-side connection state only. Provider mentions, workspace access, and credentials are not proof that this app can connect."}
-              {view === "docbot" && "Preview a request in plain language. This release uses deterministic command preview only; no AI model is invoked."}
+              {view === "integrations" && "App-side connection state only. This inventory includes only records supplied by the current status snapshot."}
+              {view === "docbot" && "Deterministic command previews and browser-local history. This view does not execute commands or invoke an AI model."}
               {view === "architecture" && "Boundaries and verified status, without implying that a tool or model is connected when it is not."}
+              {view === "configuration" && "Configuration flags supplied by the parent application. No test runner, configuration editor, or new connection is provided here."}
               {view === "sophia" && "Chat with Sophia using an available Grok or local Ollama model. ACE is the decision framework; AlfonzoCore is the kernel."}
             </p>
           </div>
@@ -522,6 +594,16 @@ export function CommandCenterWorkspace({
                 </section>
               </details>
             )}
+            {group === "money-bot" && (
+              <section className="ccw-unavailable" aria-label="Other planned workspaces">
+                <div className="ccw-section-head"><h2>Other planned departments</h2><span>Unavailable · not connected</span></div>
+                <div className="ccw-unavailable-list">
+                  <div><strong>Poker</strong><span>Planned poker study and hand review. No connected functionality.</span><Status value="Planned" /></div>
+                  <div><strong>Research</strong><span>Planned research organization. No connected functionality.</span><Status value="Planned" /></div>
+                  <div><strong>Code Bot</strong><span>Planned coding assistance. No AI model, repository connection, or code execution.</span><Status value="Planned" /></div>
+                </div>
+              </section>
+            )}
             <div className="ccw-footer">Working status is supplied by the parent application. Planned, offline, and unconnected modules are not launch claims.</div>
           </>
         )}
@@ -552,23 +634,46 @@ export function CommandCenterWorkspace({
         {view === "integrations" && (
           <>
             <div className="ccw-runtime-note"><strong>App-runtime boundary.</strong> A Replit workspace connector may be available to the Replit workspace or its agent, but it is not automatically available to this running application. No credential values are displayed here.</div>
-            <div className="ccw-section-head"><h2>Integration inventory</h2><span>{snapshot ? `${INTEGRATION_ORDER.length} named providers` : "Waiting for status snapshot"}</span></div>
+            <div className="ccw-section-head"><h2>Integration inventory</h2><span>{snapshot ? `${integrations.length} supplied records` : "Waiting for status snapshot"}</span></div>
             {!snapshot ? <div className="ccw-module-list"><div className="ccw-skeleton" /><div className="ccw-skeleton" /><div className="ccw-skeleton" /></div> :
               <section className="ccw-integration-grid" aria-label="Integration inventory">
-                {INTEGRATION_ORDER.map((name) => {
-                  const item = integrations.find((integration) => integration.name.toLowerCase() === name.toLowerCase());
-                  return <article className="ccw-integration" key={name}>
-                    <div className="ccw-integration-name">{name}</div>
-                    {item ? <Status value={item.status} /> : <span className="ccw-tag">No status supplied</span>}
-                    <div className="ccw-integration-copy">{item?.explanation ?? "The current snapshot contains no app-side status for this integration."}</div>
-                  </article>;
-                })}
+                {integrations.length ? integrations.map((item) => (
+                  <article className="ccw-integration" key={item.name}>
+                    <div className="ccw-integration-name">{item.name}</div>
+                    <Status value={item.status} />
+                    <div className="ccw-integration-copy">{item.explanation}</div>
+                  </article>
+                )) : <div className="ccw-empty">No integration records were supplied in the current status snapshot.</div>}
               </section>}
             <p className="ccw-footer">Status is specific to this app runtime. No connection is created from this screen.</p>
           </>
         )}
 
+        {view === "configuration" && (
+          <div className="ccw-configuration-grid">
+            <section className="ccw-panel">
+              <div className="ccw-panel-head"><h2>Money Desk configuration checks</h2><span className="ccw-tag">{deskConfig ? "Supplied status" : "Not checked"}</span></div>
+              <div className="ccw-panel-body">
+                {deskConfig ? <dl className="ccw-config-list">
+                  <div><dt>xAI key</dt><dd>{deskConfig.xai ? "Configured" : "Not configured"}</dd></div>
+                  <div><dt>Kalshi key</dt><dd>{deskConfig.kalshiKey ? "Configured" : "Not configured"}</dd></div>
+                  <div><dt>Order approval password</dt><dd>{deskConfig.approvalPassword ? "Configured" : "Not configured"}</dd></div>
+                  <div><dt>Odds provider</dt><dd>{deskConfig.odds ? "Configured" : "Not configured"}</dd></div>
+                </dl> : <div className="ccw-empty">Configuration status was not supplied. No credential values are displayed.</div>}
+              </div>
+            </section>
+            <section className="ccw-panel">
+              <div className="ccw-panel-head"><h2>Verification boundary</h2></div>
+              <div className="ccw-panel-body">
+                <p className="ccw-config-note">This screen reads the parent-supplied status only. It does not execute tests, edit configuration, reveal secrets, or make network connections.</p>
+                <div className="ccw-config-meta"><span>Workspace snapshot</span><strong>{snapshot ? timestamp(snapshot.checkedAt) : "Not available"}</strong></div>
+              </div>
+            </section>
+          </div>
+        )}
+
         {view === "docbot" && (
+          <>
           <div className="ccw-doc-layout">
             <div>
               <section className="ccw-panel">
@@ -602,6 +707,48 @@ export function CommandCenterWorkspace({
               </div>
             </section>
           </div>
+          <section className="ccw-panel ccw-diagnostics-panel" aria-label="Application diagnostics">
+            <div className="ccw-panel-head">
+              <h2>Application diagnostics</h2>
+              <div className="ccw-actions">
+                <span className="ccw-tag">{developerDiagnostics ? `Updated ${timestamp(developerDiagnostics.generatedAt)}` : "Not loaded"}</span>
+                <button type="button" className="ccw-button ccw-compact" onClick={onRefreshDeveloperDiagnostics}>Refresh diagnostics</button>
+              </div>
+            </div>
+            <div className="ccw-panel-body">
+              {developerDiagnosticsError && <div className="ccw-error" role="alert">{developerDiagnosticsError}</div>}
+              {!developerDiagnostics ? <div className="ccw-empty">Diagnostics have not been loaded from the protected server endpoint.</div> : (
+                <>
+                  <dl className="ccw-diagnostics-grid">
+                    <div><dt>Runtime</dt><dd>{developerDiagnostics.runtime.nodeVersion}</dd></div>
+                    <div><dt>Uptime</dt><dd>{Math.floor(developerDiagnostics.runtime.uptimeSeconds / 60)} min</dd></div>
+                    <div><dt>Memory in use</dt><dd>{(developerDiagnostics.runtime.rssBytes / 1024 / 1024).toFixed(1)} MB</dd></div>
+                    <div><dt>Activity log</dt><dd>{developerDiagnostics.activityLog.fileBytes.toLocaleString()} bytes</dd></div>
+                    <div><dt>Continuity</dt><dd>{developerDiagnostics.continuity.state}</dd></div>
+                    <div><dt>Recent events</dt><dd>{developerDiagnostics.activityLog.recentEvents.length}</dd></div>
+                  </dl>
+                  <div className="ccw-diagnostic-detail">
+                    <strong>Shared activity and memory</strong>
+                    {developerDiagnostics.continuity.detail.map((detail) => <p key={detail}>{detail}</p>)}
+                  </div>
+                  <div className="ccw-section-head"><h3>Recent command activity</h3><span>Metadata only</span></div>
+                  {developerDiagnostics.activityLog.recentEvents.length ? (
+                    <div className="ccw-diagnostic-events">
+                      {developerDiagnostics.activityLog.recentEvents.map((event, index) => (
+                        <article key={event.id ?? `${event.eventType}-${index}`}>
+                          <strong>{event.eventType}{event.phase ? ` · ${event.phase}` : ""}</strong>
+                          <span>{timestamp(event.recordedAt)}</span>
+                          <small>{[event.domain, event.intent, event.status, event.aceOutcome ? `ACE ${event.aceOutcome}` : null].filter(Boolean).join(" · ") || "No additional event metadata"}</small>
+                        </article>
+                      ))}
+                    </div>
+                  ) : <div className="ccw-empty">No command activity is recorded in the server event log.</div>}
+                  <p className="ccw-helper">Request text and secrets are excluded. This app does not retain server stdout or stderr; Replit workflow logs remain separate.</p>
+                </>
+              )}
+            </div>
+          </section>
+          </>
         )}
 
         {view === "sophia" && <SophiaChat />}
@@ -665,6 +812,7 @@ export function CommandCenterWorkspace({
           </>
         )}
       </main>
+      )}
     </div>
   );
 }

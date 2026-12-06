@@ -1,4 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
+import { useClerk, useUser } from "@clerk/react";
+import { useLocation } from "wouter";
 import type { CommandRecord, CommandCenterStatus } from "../../../server/command-center";
 import type { HourlyForecastSnapshot } from "../../../server/hourly-forecast";
 import type { ProjectSurface } from "../../../server/project-registry";
@@ -8,6 +10,8 @@ import {
   CommandCenterWorkspace,
   type CommandPreview as WorkspaceCommand,
   type DeskConfig,
+  type DeveloperAccessState,
+  type DeveloperDiagnosticsSnapshot,
   type ExistingTarget,
   type WorkspaceMoneyBotSnapshot,
   type WorkspaceNextAction,
@@ -104,6 +108,9 @@ function mapStatus(status: CommandCenterStatus): WorkspaceStatusSnapshot {
 }
 
 export function S3CommandCenter({ onOpenExisting, moneyBot }: S3CommandCenterProps) {
+  const [, setLocation] = useLocation();
+  const { isLoaded: clerkLoaded, isSignedIn } = useUser();
+  const { signOut } = useClerk();
   const [snapshot, setSnapshot] = useState<WorkspaceStatusSnapshot | null>(null);
   const [history, setHistory] = useState<WorkspaceCommand[]>([]);
   const [pendingPreview, setPendingPreview] = useState<WorkspaceCommand | null>(null);
@@ -116,6 +123,9 @@ export function S3CommandCenter({ onOpenExisting, moneyBot }: S3CommandCenterPro
   const [error, setError] = useState<string | null>(null);
   const [projects, setProjects] = useState<readonly ProjectSurface[] | null>(null);
   const [deskConfig, setDeskConfig] = useState<DeskConfig | null>(null);
+  const [developerAccess, setDeveloperAccess] = useState<DeveloperAccessState>("checking");
+  const [developerDiagnostics, setDeveloperDiagnostics] = useState<DeveloperDiagnosticsSnapshot | null>(null);
+  const [developerDiagnosticsError, setDeveloperDiagnosticsError] = useState<string | null>(null);
 
   const refresh = useCallback(async () => {
     setBusy(true);
@@ -129,6 +139,57 @@ export function S3CommandCenter({ onOpenExisting, moneyBot }: S3CommandCenterPro
       setBusy(false);
     }
   }, []);
+
+  const refreshDeveloperDiagnostics = useCallback(async () => {
+    setDeveloperDiagnosticsError(null);
+    try {
+      const response = await fetch("/api/desk/developer/diagnostics", { cache: "no-store" });
+      const payload = await response.json().catch(() => ({})) as DeveloperDiagnosticsSnapshot & { error?: string };
+      if (response.status === 401) {
+        setDeveloperAccess("signed-out");
+        setDeveloperDiagnostics(null);
+        return;
+      }
+      if (response.status === 403) {
+        setDeveloperAccess("denied");
+        setDeveloperDiagnostics(null);
+        return;
+      }
+      if (!response.ok) throw new Error(payload.error || `Diagnostics request failed (HTTP ${response.status}).`);
+      setDeveloperDiagnostics(payload);
+    } catch (cause) {
+      setDeveloperDiagnosticsError(cause instanceof Error ? cause.message : "Diagnostics could not be loaded.");
+    }
+  }, []);
+
+  const refreshDeveloperAccess = useCallback(async () => {
+    setDeveloperAccess("checking");
+    try {
+      const response = await fetch("/api/desk/developer/access", { cache: "no-store" });
+      const payload = await response.json().catch(() => ({})) as { canAccess?: boolean; error?: string };
+      if (response.status === 401) {
+        setDeveloperAccess("signed-out");
+        setDeveloperDiagnostics(null);
+        return;
+      }
+      if (response.status === 503) {
+        setDeveloperAccess("unavailable");
+        setDeveloperDiagnosticsError(payload.error || "Developer access is unavailable.");
+        return;
+      }
+      if (!response.ok) throw new Error(payload.error || `Access check failed (HTTP ${response.status}).`);
+      if (payload.canAccess) {
+        setDeveloperAccess("authorized");
+        await refreshDeveloperDiagnostics();
+      } else {
+        setDeveloperAccess("denied");
+        setDeveloperDiagnostics(null);
+      }
+    } catch (cause) {
+      setDeveloperAccess("unavailable");
+      setDeveloperDiagnosticsError(cause instanceof Error ? cause.message : "Developer access could not be checked.");
+    }
+  }, [refreshDeveloperDiagnostics]);
 
   const refreshHourlyForecast = useCallback(async () => {
     setHourlyForecastLoading(true);
@@ -166,6 +227,10 @@ export function S3CommandCenter({ onOpenExisting, moneyBot }: S3CommandCenterPro
       setError(cause instanceof Error ? cause.message : "Browser command history could not be loaded.");
     }
   }, [refresh, refreshHourlyForecast]);
+
+  useEffect(() => {
+    if (clerkLoaded) void refreshDeveloperAccess();
+  }, [clerkLoaded, isSignedIn, refreshDeveloperAccess]);
 
   const runScan = useCallback(async () => {
     setScanBusy(true);
@@ -324,6 +389,9 @@ export function S3CommandCenter({ onOpenExisting, moneyBot }: S3CommandCenterPro
       pendingPreview={pendingPreview}
       projects={projects}
       deskConfig={deskConfig}
+      developerAccess={developerAccess}
+      developerDiagnostics={developerDiagnostics}
+      developerDiagnosticsError={developerDiagnosticsError}
       busy={busy}
       error={error}
       onRefresh={() => void refresh()}
@@ -335,6 +403,10 @@ export function S3CommandCenter({ onOpenExisting, moneyBot }: S3CommandCenterPro
       onConfirm={(id) => decide(id, "confirm")}
       onDecline={(id) => decide(id, "decline")}
       onOpenExisting={onOpenExisting}
+      onDeveloperSignIn={() => setLocation("/sign-in")}
+      onDeveloperSignOut={() => void signOut({ redirectUrl: import.meta.env.BASE_URL || "/" })}
+      onRefreshDeveloperAccess={() => void refreshDeveloperAccess()}
+      onRefreshDeveloperDiagnostics={() => void refreshDeveloperDiagnostics()}
     />
   );
 }

@@ -72,3 +72,24 @@ Excluded: AlfonzoCore `src/blink/client.ts` (hard-coded publishable-key fallback
 
 ## AlfonzoCore follow-up (2026-12-03)
 The project registry, routing rule, memory-first logging and the S3 failure rule were migrated from GitHub AlfonzoCore `b968ffb`. GitHub `alfonzcore` contained nothing unique. The Replit AlfonzoCore, AlfonzoCore-1 and AlfonzoCore-2 projects remain **blocked** (not readable from this workspace). Provenance, exclusions and the per-source checklist: [`ALFONZOCORE_MIGRATION.md`](./ALFONZOCORE_MIGRATION.md).
+
+## 2026-12-06 directive and current verification
+
+**State:** consolidation is **blocked**, not complete. The project-local directive was added to the top of `replit.md`. The existing application shell, page title, and README now use **Sophia Command Center**; the Replit project display name itself was not changed through this workspace. Replit documentation search did not document a project-rename operation.
+
+**Current source access check (2026-12-06):**
+- GitHub API returned 200 for `samuelkreitl-wq/Command-Center-1` (`main` at `8a50cb6`, 2026-11-27), `samuelkreitl-wq/AlfonzoCore` (`main` at `b968ffb`, 2026-10-22), and `samuelkreitl-wq/alfonzcore` (`main` at `20719f4`, 2026-09-05). This check read repository metadata and the latest commit only, not fresh full trees.
+- GitLab API returned 200 for `samuelkreitl-wq/alfonzcore` project metadata; its repository tree was not re-read in this check.
+- Separate Replit copies remain inaccessible from this workspace. The earlier inventory lists five extra Replit copies; the AlfonzoCore checklist names three Replit AlfonzoCore variants, so the documents do not establish one canonical list of seven.
+- No Replit copy was deleted. No unrelated project was touched.
+
+**Backup completed for the accessible workspace only:** Git baseline `7032be9461f7532fe7a80e9e869c28a7d86d6e6b` (116 tracked files), the current `data/` snapshot (2,197 regular files, about 9.8 MB), and the uncommitted patch were archived under `generated-artifacts/consolidation-audit/backups/`. SHA-256 checksums and scope limitations are in that directory's `manifest.txt`. Replit-managed secrets were not accessed or exported. No backup exists here for unreadable Replit projects.
+
+**Verification (2026-12-06):**
+- `npm test`: 95/95 passed.
+- `npm run build`: TypeScript check and Vite production build passed.
+- `npm run test:browser`: 24/24 passed against the running application.
+- The configured `Start application` workflow restarted and listened on `0.0.0.0:5000`; the preview showed the Sophia Command Center title.
+- These checks verify the accessible current app only. They do not verify the contents or behavior of inaccessible projects.
+
+**Still outstanding:** the Replit variants have not been audited or backed up. Vessel, Palette, Code Bot, and other catalog entries that the existing app labels planned or unconnected are not integrated. The complete consolidation and final acceptance criteria are therefore **blocked**. The owner must provide exports or accessible repository links for the unreadable sources; project names and aliases must also be reconciled before claiming an exact seven-source inventory. No deletion or publication was performed.

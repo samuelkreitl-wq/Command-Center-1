@@ -419,7 +419,7 @@ function App() {
       <header className="topbar">
         <div className="brand">
           <div className="brand-mark">M</div>
-          <div><div className="brand-name">Command Center</div><div className="brand-caption">Money Bot</div></div>
+          <div><div className="brand-name">Sophia Command Center</div><div className="brand-caption">Money Bot</div></div>
         </div>
         <div className="topbar-right">
           <div className="feed-status" data-testid="feed-status"><i className={`status-dot ${feedFresh ? "" : "offline"}`} /> <span>{feedLabel}</span><span>· 15M</span></div>
