@@ -1,8 +1,13 @@
-import { randomUUID } from "node:crypto";
-import { buildV2BuyOrder, MATERIAL_PRICE_MOVE, takerFeeDollars } from "../money-os-desk/src/lib/pricing.js";
+import { createHash, randomUUID } from "node:crypto";
+import { existsSync, mkdirSync, readFileSync, writeFileSync, appendFileSync } from "node:fs";
+import path from "node:path";
+import { buildV2BuyOrder, kellyFraction, MATERIAL_PRICE_MOVE, takerFeeDollars } from "../money-os-desk/src/lib/pricing.js";
+import { isWeatherTicker, weatherBlocked } from "./desk-rules.js";
 import { fetchMarket, fetchOrderbook, marketAsk, type RawMarket } from "./kalshi-public.js";
-import { keysConfigured, readShardCash, shardLabel, signedKalshi } from "./kalshi-private.js";
-import { approvalPasswordOk, passwordConfigured } from "./password.js";
+import { keysConfigured, readPositions, readShardCash, shardLabel, signedKalshi, type OpenPosition } from "./kalshi-private.js";
+import { passwordConfigured, reviewPassword } from "./password.js";
+import { readStakeFloor } from "./moneybot-settings.js";
+import { serverFairFor } from "./scan.js";
 import { appendOrderLog, deskRoot } from "./store.js";
 
 export type OrderRequest = {
@@ -17,6 +22,7 @@ export type OrderRequest = {
   acknowledgedEdge: unknown;
   /** Computed on the server just before the gate. Never taken from the browser. */
   serverEdge: number | null;
+  intent_id?: unknown;
 };
 
 export type OrderDeps = {
@@ -26,6 +32,9 @@ export type OrderDeps = {
   edgeFor?: (ticker: string, side: "YES" | "NO", price: number, count: number) => Promise<number | null>;
   fetchBook?: (ticker: string) => Promise<{ yesAsk: number; yesAskSize: number; noAsk: number; noAskSize: number } | null>;
   readCash?: () => Promise<Array<{ index: number; dollars: number | null; label: string }>>;
+  readPositions?: () => Promise<OpenPosition[]>;
+  fairFor?: (ticker: string, side: "YES" | "NO", price: number) => Promise<number | null>;
+  includeCash?: boolean;
   send?: (body: unknown) => Promise<{ status: number; body: unknown }>;
   log?: (entry: Record<string, unknown>) => void;
 };
@@ -55,15 +64,19 @@ export async function placeConfirmedOrder(input: OrderRequest, deps: OrderDeps):
   };
 
   if (input.source !== "user-confirm") {
-    return reject(403, "not_user", "Orders are only placed from an explicit confirmation. Nothing was placed.");
+    return reject(403, "not_user", "Orders are only placed from an explicit confirmation. Nothing was placed.", true);
   }
   if (input.confirm !== true) {
-    return reject(400, "no_confirm", "Confirm this exact trade before anything is placed. Nothing was placed.");
+    return reject(400, "no_confirm", "Confirm this exact trade before anything is placed. Nothing was placed.", true);
   }
   if (!passwordConfigured(deps.env.MONEY_DESK_APPROVAL_PASSWORD)) {
-    return reject(403, "password_unset", "MONEY_DESK_APPROVAL_PASSWORD is not set. Nothing was placed.");
+    return reject(403, "password_unset", "MONEY_DESK_APPROVAL_PASSWORD is not set. Nothing was placed.", true);
   }
-  if (!approvalPasswordOk(input.password, deps.env.MONEY_DESK_APPROVAL_PASSWORD)) {
+  const password = reviewPassword(input.password, deps.env.MONEY_DESK_APPROVAL_PASSWORD, deps.env, deps.now?.() ?? Date.now());
+  if (password === "locked") {
+    return reject(403, "password_locked", "Approval is locked for 15 minutes after 5 failures. Nothing was placed.", true);
+  }
+  if (password !== "ok") {
     return reject(403, "password_rejected", "Approval rejected. Nothing was placed.", true);
   }
 
@@ -139,6 +152,49 @@ export async function placeConfirmedOrder(input: OrderRequest, deps: OrderDeps):
     return reject(409, "insufficient_balance", `Shard ${exchangeIndex} (${shard?.label || shardLabel(exchangeIndex)}) has $${available.toFixed(2)}. This order needs $${cost.toFixed(2)} on that shard. Cash was not moved. Nothing was placed.`, true);
   }
 
+  const rules = `${market.rules_primary || ""} ${market.rules_secondary || ""}`;
+  if (weatherBlocked(deps.env) && isWeatherTicker(ticker, rules)) {
+    return reject(403, "weather_blocked", "Weather markets are blocked. Nothing was placed.", true);
+  }
+  let fair: number | null = null;
+  try {
+    fair = deps.fairFor
+      ? await deps.fairFor(ticker, side, price)
+      : await serverFairFor(ticker, side);
+  } catch {
+    fair = null;
+  }
+  if (fair == null || !(fair > 0) || fair > 1) {
+    return reject(409, "no_server_fair", "No server fair value for this market. Nothing was placed.", true);
+  }
+  const stake = count * price;
+  const kellyCap = 0.25 * kellyFraction(fair, price) * available;
+  if (stake > kellyCap + 1e-9) {
+    return reject(409, "over_kelly", "Stake is above quarter-Kelly of shard cash. Nothing was placed.", true);
+  }
+  const floor = readStakeFloor(deps.env).min_stake_usd;
+  if (stake + 1e-9 < floor) {
+    return reject(409, "under_floor", `Stake is under the $${floor} floor. The stake is not raised. Nothing was placed.`, true);
+  }
+  if (price < 0.25 && stake > available * 0.05 + 1e-9) {
+    return reject(409, "longshot_cap", "Longshot stake is above 5% of shard cash. Nothing was placed.", true);
+  }
+  let positions: OpenPosition[] = [];
+  try {
+    positions = await (deps.readPositions ?? (() => readPositions(deps.env)))();
+  } catch (error) {
+    return reject(502, "positions_unread", `Open positions could not be read (${error instanceof Error ? error.message : "error"}). Nothing was placed.`, true);
+  }
+  if (positions.some((row) => row.ticker === ticker && row.contracts !== 0)) {
+    return reject(409, "duplicate_position", "An open position already exists for this ticker. Nothing was placed.", true);
+  }
+  const intentId = typeof input.intent_id === "string" ? input.intent_id.trim() : "";
+  const intent = takeIntent(deps.env, intentId, { ticker, side, count, price }, deps.now?.() ?? Date.now());
+  if (!intent.ok) return reject(409, intent.code, intent.error, true);
+  if (recentDuplicate(deps.env, ticker, side, deps.now?.() ?? Date.now())) {
+    return reject(409, "duplicate_order", "This ticker and side was already sent in the last 24 hours. Nothing was placed.", true);
+  }
+
   let body;
   try {
     body = buildV2BuyOrder({
@@ -147,13 +203,14 @@ export async function placeConfirmedOrder(input: OrderRequest, deps: OrderDeps):
       count,
       price,
       exchangeIndex,
-      clientOrderId: randomUUID(),
+      clientOrderId: intentId,
     });
   } catch (error) {
     return reject(400, "bad_order", error instanceof Error ? error.message : "Bad order. Nothing was placed.", true);
   }
 
   const send = deps.send ?? ((payload) => signedKalshi(deps.env, "POST", "/portfolio/events/orders", payload));
+  rememberRecent(deps.env, ticker, side, deps.now?.() ?? Date.now());
   let response: { status: number; body: unknown };
   try {
     response = await send(body);
@@ -195,6 +252,109 @@ function publicOrder(body: ReturnType<typeof buildV2BuyOrder>): Record<string, u
   return { ...body };
 }
 
+const INTENT_TTL_MS = 2 * 60 * 1000;
+const RECENT_MS = 24 * 60 * 60 * 1000;
+
+type IntentRecord = {
+  id: string;
+  hash: string;
+  ticker: string;
+  side: "YES" | "NO";
+  count: number;
+  price: number;
+  expiresAt: number;
+  used: boolean;
+};
+
+function intentFile(env: Record<string, string | undefined>): string {
+  return path.join(deskRoot(env), "orders", "intents.json");
+}
+
+function recentFile(env: Record<string, string | undefined>): string {
+  return path.join(deskRoot(env), "orders", "recent-orders.jsonl");
+}
+
+function paramsHash(input: { ticker: string; side: string; count: number; price: number }): string {
+  const body = `${input.ticker}|${input.side}|${input.count}|${input.price.toFixed(4)}`;
+  return createHash("sha256").update(body).digest("hex");
+}
+
+function readIntents(env: Record<string, string | undefined>): IntentRecord[] {
+  const file = intentFile(env);
+  if (!existsSync(file)) return [];
+  try {
+    const parsed = JSON.parse(readFileSync(file, "utf8")) as unknown;
+    return Array.isArray(parsed) ? parsed as IntentRecord[] : [];
+  } catch {
+    return [];
+  }
+}
+
+function writeIntents(env: Record<string, string | undefined>, rows: IntentRecord[]): void {
+  const file = intentFile(env);
+  mkdirSync(path.dirname(file), { recursive: true });
+  writeFileSync(file, JSON.stringify(rows));
+}
+
+function issueIntent(
+  env: Record<string, string | undefined>,
+  input: { ticker: string; side: "YES" | "NO"; count: number; price: number },
+  now: number,
+): IntentRecord {
+  const row: IntentRecord = {
+    id: randomUUID(),
+    hash: paramsHash(input),
+    ticker: input.ticker,
+    side: input.side,
+    count: input.count,
+    price: input.price,
+    expiresAt: now + INTENT_TTL_MS,
+    used: false,
+  };
+  const live = readIntents(env).filter((item) => item.expiresAt > now);
+  live.push(row);
+  writeIntents(env, live);
+  return row;
+}
+
+function takeIntent(
+  env: Record<string, string | undefined>,
+  id: string,
+  input: { ticker: string; side: "YES" | "NO"; count: number; price: number },
+  now: number,
+): { ok: true } | { ok: false; code: string; error: string } {
+  if (!id) return { ok: false, code: "intent_missing", error: "Preview this trade again. The order needs a fresh intent_id. Nothing was placed." };
+  const rows = readIntents(env);
+  const row = rows.find((item) => item.id === id);
+  if (!row) return { ok: false, code: "intent_missing", error: "That intent is unknown. Preview the trade again. Nothing was placed." };
+  if (row.used) return { ok: false, code: "intent_reused", error: "That intent was already used. Preview the trade again. Nothing was placed." };
+  if (row.expiresAt <= now) return { ok: false, code: "intent_expired", error: "That intent expired. Preview the trade again. Nothing was placed." };
+  if (row.hash !== paramsHash(input)) return { ok: false, code: "intent_mismatch", error: "The order does not match the preview. Nothing was placed." };
+  row.used = true;
+  writeIntents(env, rows.filter((item) => item.expiresAt > now - INTENT_TTL_MS));
+  return { ok: true };
+}
+
+function recentDuplicate(env: Record<string, string | undefined>, ticker: string, side: string, now: number): boolean {
+  const file = recentFile(env);
+  if (!existsSync(file)) return false;
+  const lines = readFileSync(file, "utf8").trim().split("\n").filter(Boolean);
+  return lines.some((line) => {
+    try {
+      const row = JSON.parse(line) as { ticker?: string; side?: string; at?: number };
+      return row.ticker === ticker && row.side === side && typeof row.at === "number" && now - row.at < RECENT_MS;
+    } catch {
+      return false;
+    }
+  });
+}
+
+function rememberRecent(env: Record<string, string | undefined>, ticker: string, side: string, now: number): void {
+  const file = recentFile(env);
+  mkdirSync(path.dirname(file), { recursive: true });
+  appendFileSync(file, `${JSON.stringify({ ticker, side, at: now })}\n`);
+}
+
 function kalshiMessage(body: unknown): string {
   if (!body || typeof body !== "object") return "";
   const record = body as { message?: unknown; error?: unknown; code?: unknown };
@@ -218,9 +378,18 @@ export async function previewOrder(input: { ticker: string; side: "YES" | "NO"; 
   }
   const shard = market.exchange_index;
   const row = cash?.find((item) => item.index === shard);
+  const intent = issueIntent(deps.env, {
+    ticker: input.ticker,
+    side: input.side,
+    count: input.count,
+    price: input.price,
+  }, deps.now?.() ?? Date.now());
   return {
     ok: true,
     placed: false,
+    intent_id: intent.id,
+    params_hash: intent.hash,
+    intent_expires_at: new Date(intent.expiresAt).toISOString(),
     ticker: input.ticker,
     side: input.side,
     count: input.count,
@@ -230,8 +399,8 @@ export async function previewOrder(input: { ticker: string; side: "YES" | "NO"; 
     depth: quoted.size,
     exchange_index: shard,
     shard_label: row?.label || (shard == null ? "unknown" : shardLabel(shard)),
-    shard_cash: row?.dollars ?? null,
-    cash_error: cashError,
+    shard_cash: deps.includeCash ? (row?.dollars ?? null) : null,
+    cash_error: deps.includeCash ? cashError : "",
     needs_keys: !keysConfigured(deps.env),
     needs_password: !passwordConfigured(deps.env.MONEY_DESK_APPROVAL_PASSWORD),
     transfer: "This app does not move cash between shards.",

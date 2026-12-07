@@ -10,14 +10,23 @@ import { handleMoneybot, resolveSettingsPath, SHARED_SETTINGS_PATH, type Moneybo
 import { CLOB_TOKEN_WARNING, evaluatePick, POLYMARKET_KEYLESS_NOTE, readClobTokenIds, readHourly } from "./moneybot-picks.js";
 
 const ALLOWED = [1, 5, 10, 15, 20, 25];
+const DESK_TOKEN = "test-desk-token";
 
 function envIn(dir: string, extra: Record<string, string> = {}): Record<string, string | undefined> {
   return {
     MONEYBOT_SETTINGS_PATH: path.join(dir, "runtime_settings.json"),
     MONEYBOT_SCANS_DIR: path.join(dir, "scans"),
     MONEYBOT_DRY_RUN_LOG: path.join(dir, "dry-runs.jsonl"),
+    MONEY_DESK_DATA_DIR: dir,
+    DESK_API_TOKEN: DESK_TOKEN,
     ...extra,
   };
+}
+
+function api(base: string, pathname: string, init: RequestInit = {}) {
+  const headers = new Headers(init.headers);
+  headers.set("Authorization", "Bearer " + DESK_TOKEN);
+  return fetch(base + pathname, { ...init, headers });
 }
 
 async function withApi(env: Record<string, string | undefined>, fn: (base: string) => Promise<void>, deps: MoneybotDeps = {}) {
@@ -46,7 +55,7 @@ async function withApi(env: Record<string, string | undefined>, fn: (base: strin
 }
 
 async function post(base: string, pathname: string, body: unknown) {
-  const res = await fetch(`${base}${pathname}`, {
+  const res = await api(base, pathname, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(body),
@@ -60,7 +69,7 @@ test("stake floor accepts each allowed value, rejects the rest, and defaults to 
   const env = envIn(dir);
   try {
     await withApi(env, async (base) => {
-      const first = await fetch(`${base}/api/moneybot/floor`);
+      const first = await api(base, "/api/moneybot/floor");
       const opened = await first.json() as { min_stake_usd: number; source: string };
       assert.equal(first.status, 200);
       assert.equal(opened.min_stake_usd, 1);
@@ -71,7 +80,7 @@ test("stake floor accepts each allowed value, rejects the rest, and defaults to 
         const saved = await post(base, "/api/moneybot/floor", { min_stake_usd: floor });
         assert.equal(saved.status, 200);
         assert.equal(saved.json.min_stake_usd, floor);
-        const again = await fetch(`${base}/api/moneybot/floor`);
+        const again = await api(base, "/api/moneybot/floor");
         const body = await again.json() as { min_stake_usd: number; source: string };
         assert.equal(body.min_stake_usd, floor);
         assert.equal(body.source, "file");
@@ -99,17 +108,17 @@ test("a valid MONEYBOT_MIN_STAKE_USD override wins and an invalid one is ignored
   try {
     writeFileSync(path.join(dir, "runtime_settings.json"), JSON.stringify({ min_stake_usd: 5, updated_at: "2026-11-01T00:00:00.000Z", mode: "paper" }));
     await withApi(envIn(dir, { MONEYBOT_MIN_STAKE_USD: "10" }), async (base) => {
-      const res = await fetch(`${base}/api/moneybot/floor`);
+      const res = await api(base, "/api/moneybot/floor");
       const body = await res.json() as { min_stake_usd: number; source: string; persisted_min_stake_usd: number };
       assert.equal(body.min_stake_usd, 10);
       assert.equal(body.source, "env");
       assert.equal(body.persisted_min_stake_usd, 5);
-      const status = await fetch(`${base}/api/desk/status`);
+      const status = await api(base, "/api/desk/status");
       const desk = await status.json() as { min_stake_usd: number };
       assert.equal(desk.min_stake_usd, 10);
     });
     await withApi(envIn(dir, { MONEYBOT_MIN_STAKE_USD: "7" }), async (base) => {
-      const body = await (await fetch(`${base}/api/moneybot/floor`)).json() as { min_stake_usd: number; source: string };
+      const body = await (await api(base, "/api/moneybot/floor")).json() as { min_stake_usd: number; source: string };
       assert.equal(body.min_stake_usd, 5);
       assert.equal(body.source, "file");
     });
@@ -128,7 +137,7 @@ test("hourly picks label a sample when no scan exists and do not bump under the 
   const dir = mkdtempSync(path.join(tmpdir(), "moneybot-sample-"));
   try {
     await withApi(envIn(dir, { MONEYBOT_MIN_STAKE_USD: "5" }), async (base) => {
-      const body = await (await fetch(`${base}/api/moneybot/hourly`)).json() as {
+      const body = await (await api(base, "/api/moneybot/hourly")).json() as {
         sample: boolean;
         label: string;
         polymarket_scan: string;
@@ -198,7 +207,7 @@ test("a live scan feeds hourly picks and the market selector, including a Polyma
   }));
   try {
     await withApi(envIn(dir), async (base) => {
-      const hourly = await (await fetch(`${base}/api/moneybot/hourly`)).json() as {
+      const hourly = await (await api(base, "/api/moneybot/hourly")).json() as {
         sample: boolean;
         picks: Array<{ id: string; venue: string | null }>;
         catalog: Array<{ id: string }>;
@@ -207,11 +216,11 @@ test("a live scan feeds hourly picks and the market selector, including a Polyma
       assert.ok(hourly.picks.some((pick) => pick.id === "kxhigh-nyc"));
       assert.ok(hourly.picks.some((pick) => pick.id === "poly-watch" && pick.venue === "polymarket"));
       assert.ok(hourly.catalog.some((row) => row.id === "poly-watch"));
-      const suggestion = await (await fetch(`${base}/api/moneybot/suggest?q=KXHIGHNY-72`)).json() as { pick: { id: string; eligible: boolean; plain: string } };
+      const suggestion = await (await api(base, "/api/moneybot/suggest?q=KXHIGHNY-72")).json() as { pick: { id: string; eligible: boolean; plain: string } };
       assert.equal(suggestion.pick.id, "kxhigh-nyc");
       assert.equal(suggestion.pick.eligible, true);
       assert.match(suggestion.pick.plain, /Net edge/);
-      const missing = await fetch(`${base}/api/moneybot/suggest?q=not-a-market`);
+      const missing = await api(base, "/api/moneybot/suggest?q=not-a-market");
       assert.equal(missing.status, 404);
     });
   } finally {

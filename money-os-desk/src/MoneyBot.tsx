@@ -8,6 +8,7 @@ import {
   POLYMARKET_KEYLESS_NOTE,
   STAKE_FLOOR_NOTE,
 } from "./lib/moneybot-rules";
+import { deskAuthHeaders } from "./lib/desk-auth";
 import { readJson } from "./lib/read-json";
 
 type FloorPayload = {
@@ -151,7 +152,7 @@ export function MoneyBotSection() {
     try {
       const res = await fetch("/api/moneybot/floor", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: deskAuthHeaders({ "Content-Type": "application/json" }),
         body: JSON.stringify({ min_stake_usd: value }),
       });
       const data = await res.json() as FloorPayload & { error?: string };
@@ -179,7 +180,7 @@ export function MoneyBotSection() {
     try {
       const res = await fetch("/api/moneybot/dry-run-order", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: deskAuthHeaders({ "Content-Type": "application/json" }),
         body: JSON.stringify({ id }),
       });
       const data = await res.json() as { confirmation?: string; error?: string; live?: boolean };

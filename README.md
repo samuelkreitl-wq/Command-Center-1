@@ -11,7 +11,7 @@ npm install
 npm run dev
 ```
 
-The process listens on `0.0.0.0:5000`. It serves the desk and runs the hourly scan on the hour in America/New_York, and once at boot if the last scan is older than 55 minutes. `npm start` serves the production build from `dist/` after `npm run build`. `npm test` runs the unit tests. `npm run scan` runs one live scan and prints a summary.
+The process listens on `0.0.0.0:5000`. The hourly scanner is an in-process timer. `.replit` starts `npm run dev`. Samuel chooses the host. `GET /api/desk/health` reports the last scan age and is stale after 70 minutes. It serves the desk and runs the hourly scan on the hour in America/New_York, and once at boot if the last scan is older than 55 minutes. `npm start` serves the production build from `dist/` after `npm run build`. `npm test` runs the unit tests. `npm run scan` runs one live scan and prints a summary.
 
 Paper trades stay in the browser. A live Kalshi order is sent only from Place bet, after that exact trade is confirmed and the approval password matches.
 
@@ -37,6 +37,11 @@ Read from the environment. Do not commit values. Names:
 | `MONEYBOT_DRY_RUN_LOG` | Optional JSONL file for simulated dry-run records. Defaults beside the scans directory. |
 | `VITE_BLINK_PROJECT_ID` | Blink project id. The command center reports Blink as not configured when this is empty. |
 | `VITE_BLINK_PUBLISHABLE_KEY` | Blink publishable key. Read from the environment only. Never committed. |
+| `DESK_API_TOKEN` | Bearer token for desk and Money Bot routes. GET `/api/desk/status` stays open. |
+| `CLERK_SECRET_KEY` | Verifies a Clerk session. Used with `CLERK_OWNER_USER_ID`. |
+| `CLERK_OWNER_USER_ID` | Only this Clerk user is treated as the owner. |
+| `WEATHER_BLOCKED` | Weather scans stay off unless this is `false`, `0`, or `off`. |
+| `AI_PROVIDER` | `xai` (default), `openai`, `anthropic`, `gemini`, or `local`. |
 
 A template with empty values is in [`.env.example`](./.env.example). The real `.env` is gitignored. Nothing in this repo places an order on its own: the hourly job and the assistant cannot call the order endpoint.
 

@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import type { FormEvent } from "react";
+import { deskAuthHeaders } from "./lib/desk-auth";
 import { readJson } from "./lib/read-json";
 
 type ProjectRow = {
@@ -55,7 +56,7 @@ export function CommandCenterSection() {
     try {
       const res = await fetch("/api/desk/alfonzo/route", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: deskAuthHeaders({ "Content-Type": "application/json" }),
         body: JSON.stringify({ command }),
       });
       const data = await res.json() as { plan?: Plan; domain?: string; error?: string; orders?: boolean };
@@ -70,7 +71,7 @@ export function CommandCenterSection() {
   const checkBlink = async () => {
     setBlinkNote("");
     try {
-      const res = await fetch("/api/desk/alfonzo/blink", { method: "POST" });
+      const res = await fetch("/api/desk/alfonzo/blink", { method: "POST", headers: deskAuthHeaders() });
       const data = await res.json() as { ok?: boolean; reason?: string; configured?: boolean };
       setBlinkNote(data.ok ? "Blink client started from the central env." : (data.reason || "Blink is not configured."));
     } catch (err) {

@@ -69,3 +69,30 @@ function dollarsOf(dollars: string | undefined, cents: number | undefined): numb
 export function shardLabel(index: number): string {
   return FALLBACK_LABELS[index] || `shard ${index}`;
 }
+
+export type OpenPosition = { ticker: string; contracts: number };
+
+/** Signed read of open positions. This does not place an order. */
+export async function readPositions(env: Record<string, string | undefined>): Promise<OpenPosition[]> {
+  const { status, body } = await signedKalshi(env, "GET", "/portfolio/positions");
+  if (status >= 400) {
+    const message = typeof body === "object" && body && "message" in body ? String((body as { message?: unknown }).message) : `HTTP ${status}`;
+    throw new Error(message);
+  }
+  const payload = (body ?? {}) as { market_positions?: unknown; positions?: unknown };
+  const rows = Array.isArray(payload.market_positions)
+    ? payload.market_positions
+    : Array.isArray(payload.positions)
+      ? payload.positions
+      : [];
+  const out: OpenPosition[] = [];
+  for (const row of rows) {
+    if (!row || typeof row !== "object") continue;
+    const record = row as { ticker?: unknown; position?: unknown; position_fp?: unknown };
+    const ticker = typeof record.ticker === "string" ? record.ticker : "";
+    const contracts = Number(record.position_fp ?? record.position ?? 0);
+    if (!ticker || !Number.isFinite(contracts) || contracts === 0) continue;
+    out.push({ ticker, contracts });
+  }
+  return out;
+}

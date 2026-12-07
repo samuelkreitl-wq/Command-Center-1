@@ -1,5 +1,6 @@
-import { existsSync, mkdirSync, readFileSync, renameSync, statSync, writeFileSync } from "node:fs";
+import { appendFileSync, existsSync, mkdirSync, readFileSync, renameSync, statSync, writeFileSync } from "node:fs";
 import path from "node:path";
+import { deskRoot } from "./store.js";
 import {
   ALLOWED_STAKE_FLOORS,
   DEFAULT_STAKE_FLOOR,
@@ -138,6 +139,7 @@ export function writeStakeFloor(
   value: number,
   now = new Date(),
   sharedDirExists?: (dir: string) => boolean,
+  actor = "unknown",
 ): StakeFloorState {
   if (!isAllowedStakeFloor(value)) {
     throw new StakeFloorError("min_stake_usd must be one of 1, 5, 10, 15, 20, 25");
@@ -154,6 +156,14 @@ export function writeStakeFloor(
   const tmp = path.join(path.dirname(file), `.${path.basename(file)}.${process.pid}.tmp`);
   writeFileSync(tmp, JSON.stringify(next, null, 2));
   renameSync(tmp, file);
+  const audit = path.join(deskRoot(env), "orders", "settings.jsonl");
+  mkdirSync(path.dirname(audit), { recursive: true });
+  appendFileSync(audit, `${JSON.stringify({
+    old: stored.min_stake_usd,
+    new: value,
+    timestamp: updated_at,
+    actor,
+  })}\n`);
   return readStakeFloor(env, sharedDirExists);
 }
 

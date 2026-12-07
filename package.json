@@ -13,6 +13,7 @@
   },
   "dependencies": {
     "@blinkdotnew/sdk": "^2.7.4",
+    "@clerk/backend": "^3.36.2",
     "react": "^19.2.0",
     "react-dom": "^19.2.0",
     "tsx": "^4.20.0"

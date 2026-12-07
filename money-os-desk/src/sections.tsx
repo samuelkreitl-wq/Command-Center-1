@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import type { FormEvent } from "react";
+import { deskAuthHeaders } from "./lib/desk-auth";
 import { readJson } from "./lib/read-json";
 
 export type OrderDraft = {
@@ -111,7 +112,7 @@ export function HourlySection({ onPrepare }: { onPrepare: (draft: OrderDraft) =>
     setBusy(true);
     setError("");
     try {
-      const report = await fetch("/api/desk/scan", { method: "POST" }).then(async (res) => {
+      const report = await fetch("/api/desk/scan", { method: "POST", headers: deskAuthHeaders() }).then(async (res) => {
         if (!res.ok) throw new Error(`Scan HTTP ${res.status}`);
         return res.json() as Promise<ScanPayload>;
       });
@@ -200,7 +201,9 @@ export function AssistantSection() {
   const [text, setText] = useState("");
   const [busy, setBusy] = useState(false);
   useEffect(() => {
-    void readJson<{ xai: boolean }>("/api/desk/status").then((status) => setNeedsKey(!status.xai)).catch(() => setNeedsKey(true));
+    void readJson<{ xai: boolean; assistant?: boolean }>("/api/desk/status").then((status) => {
+      setNeedsKey(status.assistant === false || (status.assistant == null && !status.xai));
+    }).catch(() => setNeedsKey(true));
   }, []);
   const send = async (message: string) => {
     const trimmed = message.trim();
@@ -209,7 +212,7 @@ export function AssistantSection() {
     setLog((rows) => [...rows, { role: "you", content: trimmed }]);
     setText("");
     try {
-      const res = await fetch("/api/desk/chat", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ message: trimmed }) });
+      const res = await fetch("/api/desk/chat", { method: "POST", headers: deskAuthHeaders({ "Content-Type": "application/json" }), body: JSON.stringify({ message: trimmed }) });
       const data = await res.json() as { reply?: string; needsKey?: boolean };
       if (data.needsKey) setNeedsKey(true);
       setLog((rows) => [...rows, { role: "desk", content: data.reply || "No reply" }]);
@@ -269,7 +272,7 @@ export function OrdersSection({ draft }: { draft: OrderDraft | null }) {
     setResult(null);
     const res = await fetch("/api/desk/orders/preview", {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
+      headers: deskAuthHeaders({ "Content-Type": "application/json" }),
       body: JSON.stringify({ ticker, side, count: Number(count), price: Number(price) }),
     });
     const data = await res.json() as Record<string, unknown>;
@@ -282,7 +285,7 @@ export function OrdersSection({ draft }: { draft: OrderDraft | null }) {
     setResult(null);
     const res = await fetch("/api/desk/orders", {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
+      headers: deskAuthHeaders({ "Content-Type": "application/json" }),
       body: JSON.stringify({
         confirm,
         password,
@@ -292,6 +295,7 @@ export function OrdersSection({ draft }: { draft: OrderDraft | null }) {
         price: Number(price),
         acknowledgedPrice: ack ?? Number(price),
         acknowledgedEdge: edge,
+        intent_id: preview?.intent_id,
       }),
     });
     const data = await res.json() as Record<string, unknown>;

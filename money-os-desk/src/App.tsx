@@ -8,6 +8,7 @@ import { DESK_POLL_MS, pollDeskFeeds } from "./lib/feeds";
 import type { FeedBundle } from "./lib/feeds";
 import { windowId } from "./lib/signal-lock";
 import type { ContractWindow, CoreLock, Direction, PaperTrade, TradeSide } from "./lib/types";
+import { saveDeskToken } from "./lib/desk-auth";
 import { windowNameByEnd } from "./lib/window-name";
 
 type Tab = "desk" | "journal" | "trades";
@@ -71,6 +72,7 @@ function App() {
   const [reviseReason, setReviseReason] = useState("");
   const [reviseError, setReviseError] = useState("");
   const [now, setNow] = useState(Date.now());
+  const [deskToken, setDeskToken] = useState("");
   const refreshInFlight = useRef(false);
   const mounted = useRef(false);
 
@@ -269,12 +271,14 @@ function App() {
           <div className="brand-mark">M</div>
           <div><div className="brand-name">Samuel's Command Center</div><div className="brand-caption">Money desk</div></div>
         </div>
-        <div className="topbar-right">
+        <form className="topbar-right" onSubmit={(event) => { event.preventDefault(); saveDeskToken(deskToken); setDeskToken(""); }}>
+          <input aria-label="Desk token" className="input" type="password" autoComplete="off" placeholder="Desk token" value={deskToken} onChange={(event) => setDeskToken(event.target.value)} />
+          <button className="button-secondary" type="submit">Save token</button>
           <div className="feed-status" data-testid="feed-status"><i className={`status-dot ${feedFresh ? "" : "offline"}`} /> <span>{feedLabel}</span><span>· 15M</span></div>
-          <button className="refresh-button" onClick={() => void refresh(true)} disabled={refreshing}>
+          <button className="refresh-button" type="button" onClick={() => void refresh(true)} disabled={refreshing}>
             <span className={`refresh-icon ${refreshing ? "refreshing" : ""}`}>↻</span>{refreshing ? "Updating" : "Refresh"}
           </button>
-        </div>
+        </form>
       </header>
       <nav className="section-nav" aria-label="Command center">
         <button className={section === "command" ? "active" : ""} onClick={() => setSection("command")}>Command</button>

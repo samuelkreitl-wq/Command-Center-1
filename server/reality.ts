@@ -36,8 +36,8 @@ const QUESTIONS: Array<{ id: string; ask: string; fail: (input: RealityInput) =>
   {
     id: "liquidity",
     ask: "Depth covers the planned size and the spread is 3 cents or less.",
-    fail: (i) => i.depth == null || i.depth + 1e-9 < Math.max(1, i.plannedContracts) || (i.spread != null && i.spread > 0.05),
-    watch: (i) => !i.bookSeenTwice || (i.spread != null && i.spread > 0.03),
+    fail: (i) => i.depth == null || i.depth + 1e-9 < Math.max(1, i.plannedContracts) || (i.spread != null && i.spread > 0.03),
+    watch: (i) => !i.bookSeenTwice,
   },
   { id: "correlation", ask: "This does not double an open position.", fail: (i) => i.overlapsOpen },
   {
@@ -92,7 +92,7 @@ export function runRealityCheck(input: RealityInput): RealityResult {
   return { verdict: "PASS", failed, reasons };
 }
 
-export function realityForRecord(record: DeskRecord): RealityResult {
+export function realityForRecord(record: DeskRecord, openTickers: Set<string> = new Set()): RealityResult {
   const cents = record.edge.cents_per_contract_after_fees;
   const price = record.price;
   const noModel = record.model === "no model" || record.fair_prob == null;
@@ -106,7 +106,7 @@ export function realityForRecord(record: DeskRecord): RealityResult {
     plannedContracts: Math.max(1, record.stake_suggestion.contracts || 1),
     spread: record.spread ?? null,
     bookSeenTwice: (record.reasons || []).some((r) => r.toLowerCase().includes("book seen")),
-    overlapsOpen: false,
+    overlapsOpen: Boolean(record.market.ticker && openTickers.has(record.market.ticker)),
     variants: record.fair_prob_range ? 2 : record.fair_prob == null ? 0 : 1,
     worstEdgeCents: cents,
     onlyOneVariantPositive: false,
