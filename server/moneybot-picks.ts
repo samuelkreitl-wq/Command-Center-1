@@ -3,7 +3,7 @@ import { appendFileSync, existsSync, mkdirSync, readdirSync, readFileSync, statS
 import path from "node:path";
 import { clearsEdgeThreshold, MIN_EDGE_CENTS, MIN_EDGE_PRICE_FRACTION } from "../money-os-desk/src/lib/pricing.js";
 import { CLOB_TOKEN_WARNING, POLYMARKET_BADGE, POLYMARKET_KEYLESS_NOTE } from "../money-os-desk/src/lib/moneybot-rules.js";
-import { readStakeFloor, STAKE_FLOOR_NOTE } from "./moneybot-settings.js";
+import { STAKE_FLOOR_NOTE } from "./moneybot-settings.js";
 
 export { CLOB_TOKEN_WARNING, POLYMARKET_BADGE, POLYMARKET_KEYLESS_NOTE };
 
@@ -271,7 +271,7 @@ export function evaluatePick(record: RawRecord, floor: number, sample: boolean):
   const bar = ask != null ? dynamicBarCents(ask) : null;
   const clears = net != null && ask != null ? clearsEdgeThreshold(net, ask) : false;
   const kelly = stakeDollars(record);
-  const above = kelly != null && kelly + 1e-9 >= floor;
+  const above = kelly != null && kelly > 0 && kelly + 1e-9 >= floor;
   const original = asString(record.verdict)?.toUpperCase() || "PASS";
   const baseVerdict = original === "WATCH" || original === "FAIL" || original === "SKIP" || original === "PASS" ? original : "SKIP";
   const venueInfo = venueOf(record);
@@ -398,7 +398,7 @@ function collectRecords(parsed: unknown): { suggested: RawRecord[]; catalog: Raw
 }
 
 export function readHourly(env: Record<string, string | undefined> = process.env): HourlyPayload {
-  const floor = readStakeFloor(env).min_stake_usd;
+  const floor = 0;
   const file = latestScanFile(resolveScansDir(env));
   if (!file) return unavailablePayload(floor, SAMPLE_LABEL);
   let parsed: unknown;

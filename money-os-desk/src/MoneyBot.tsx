@@ -1,19 +1,11 @@
 import { useEffect, useState } from "react";
 import type { FormEvent } from "react";
 
-const STAKE_FLOORS = [1, 5, 10, 15, 20, 25] as const;
-const FLOOR_NOTE = "Strict no-bumping — picks below this floor are skipped";
+import { deskFetch } from "./lib/desk-auth";
+
 const POLYMARKET_BADGE = "Manual Review Only — Auto-Execution Parked";
 const POLYMARKET_KEYLESS_NOTE = "Polymarket scanning uses public keyless endpoints only. No API key is required or requested. Auto-execution stays parked.";
 const CLOB_TOKEN_WARNING = "No CLOB token id on this pick. Shown as scan-only. Nothing is sent.";
-
-type FloorPayload = {
-  min_stake_usd: number;
-  updated_at: string | null;
-  source: "env" | "file" | "default";
-  persisted_min_stake_usd: number | null;
-  note?: string;
-};
 
 type Pick = {
   id: string;
@@ -76,17 +68,10 @@ type SuggestPayload = {
 };
 
 async function readJson<T>(url: string): Promise<T> {
-  const res = await fetch(url);
+  const res = await deskFetch(url);
   const data = await res.json().catch(() => ({})) as T & { error?: string };
   if (!res.ok) throw new Error(data.error || `HTTP ${res.status}`);
   return data;
-}
-
-function sourceLabel(source: FloorPayload["source"] | undefined): string {
-  if (source === "env") return "Environment override";
-  if (source === "file") return "Settings file";
-  if (source === "default") return "Default";
-  return "Reading";
 }
 
 function money(value: number | null | undefined): string {
@@ -107,13 +92,10 @@ function venueLabel(venue: string | null): string {
 }
 
 export function MoneyBotSection() {
-  const [floor, setFloor] = useState<FloorPayload | null>(null);
   const [hourly, setHourly] = useState<HourlyPayload | null>(null);
   const [activity, setActivity] = useState<DryRun[]>([]);
   const [loading, setLoading] = useState(true);
-  const [saving, setSaving] = useState<number | null>(null);
   const [error, setError] = useState("");
-  const [notice, setNotice] = useState("");
   const [placingId, setPlacingId] = useState<string | null>(null);
   const [placed, setPlaced] = useState<Record<string, string>>({});
   const [query, setQuery] = useState("");
@@ -122,12 +104,10 @@ export function MoneyBotSection() {
   const [selectorError, setSelectorError] = useState("");
 
   const load = async () => {
-    const [nextFloor, nextHourly, nextActivity] = await Promise.all([
-      readJson<FloorPayload>("/api/moneybot/floor"),
+    const [nextHourly, nextActivity] = await Promise.all([
       readJson<HourlyPayload>("/api/moneybot/hourly"),
       readJson<{ dry_runs: DryRun[] }>("/api/moneybot/activity"),
     ]);
-    setFloor(nextFloor);
     setHourly(nextHourly);
     setActivity(nextActivity.dry_runs || []);
   };
@@ -146,42 +126,12 @@ export function MoneyBotSection() {
     };
   }, []);
 
-  const chooseFloor = async (value: number) => {
-    if (loading || saving != null) return;
-    if (floor?.min_stake_usd === value && floor.source !== "env") return;
-    setSaving(value);
-    setError("");
-    setNotice("");
-    try {
-      const res = await fetch("/api/moneybot/floor", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ min_stake_usd: value }),
-      });
-      const data = await res.json() as FloorPayload & { error?: string };
-      if (!res.ok) throw new Error(data.error || `HTTP ${res.status}`);
-      setFloor(data);
-      const nextHourly = await readJson<HourlyPayload>("/api/moneybot/hourly");
-      setHourly(nextHourly);
-      setSuggestion(null);
-      if (data.source === "env" && data.min_stake_usd !== value) {
-        setNotice(`Saved ${money(value)} to the settings file. The active floor stays ${money(data.min_stake_usd)} while MONEYBOT_MIN_STAKE_USD is set.`);
-      } else {
-        setNotice(`Stake floor saved at ${money(data.min_stake_usd)}.`);
-      }
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "Could not save the stake floor");
-    } finally {
-      setSaving(null);
-    }
-  };
-
   const dryRun = async (id: string) => {
     if (placingId) return;
     setPlacingId(id);
     setError("");
     try {
-      const res = await fetch("/api/moneybot/dry-run-order", {
+      const res = await deskFetch("/api/moneybot/dry-run-order", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ id }),
@@ -230,13 +180,12 @@ export function MoneyBotSection() {
     if (!q) return true;
     return row.title.toLowerCase().includes(q) || (row.ticker || "").toLowerCase().includes(q) || row.id.toLowerCase().includes(q);
   }).slice(0, 8);
-  const active = floor?.min_stake_usd;
 
   return (
     <main className="main" data-testid="section-moneybot">
       <div className="page-heading">
         <div>
-          <div className="eyebrow">Live Status · Recent Activity · Controls</div>
+          <div className="eyebrow">Live Status · Recent Activity</div>
           <h1>Money Bot</h1>
           <p>Quarter-Kelly suggestions stay on this desk. Placement here is a dry run and does not send an order.</p>
         </div>
@@ -247,19 +196,11 @@ export function MoneyBotSection() {
           <div className="panel-head">
             <div>
               <div className="panel-title" id="moneybot-live-heading">Live Status</div>
-              <div className="panel-kicker">{loading ? "Reading" : sourceLabel(floor?.source)}</div>
+              <div className="panel-kicker">{loading ? "Reading" : "Live scans"}</div>
             </div>
             <span className="window-badge">{!hourly ? "—" : hourly.source === "live" ? "SCAN FILE" : "NO SCAN"}</span>
           </div>
-          <div className="floor-summary">
-            <div className="subtle-label">Quarter-Kelly stake floor</div>
-            <div className="floor-value" data-testid="stake-floor-value">{loading || active == null ? "—" : money(active)}</div>
-            <p className="floor-note">{floor?.note || FLOOR_NOTE}</p>
-            <p className="floor-meta">{hourly && hourly.source !== "live" ? hourly.label : hourly?.scanned_at ? `Latest scan ${when(hourly.scanned_at)}` : loading ? "Reading the scan" : "No scan timestamp"}</p>
-            {floor?.source === "default" && !loading && <p className="floor-meta">Default $5 until a floor is saved.</p>}
-            {floor?.source === "env" && <p className="floor-meta">MONEYBOT_MIN_STAKE_USD is the active floor.</p>}
-            {floor?.updated_at && <p className="floor-meta">Updated {when(floor.updated_at)}</p>}
-          </div>
+          <p>Whole contracts from live bucket cash, with fees included and no minimum stake.</p>
         </section>
 
         <section className="panel" data-testid="moneybot-activity" aria-labelledby="moneybot-activity-heading">
@@ -282,32 +223,7 @@ export function MoneyBotSection() {
           )}
         </section>
 
-        <section className="panel" data-testid="moneybot-controls" aria-labelledby="moneybot-controls-heading">
-          <div className="panel-head">
-            <div>
-              <div className="panel-title" id="moneybot-controls-heading">Controls</div>
-              <div className="panel-kicker">One tap · six floors</div>
-            </div>
-          </div>
-          <div className="floor-pills" role="group" aria-label="Quarter-Kelly stake floor" aria-busy={saving != null}>
-            {STAKE_FLOORS.map((value) => (
-              <button
-                key={value}
-                type="button"
-                className={`floor-pill ${active === value ? "active" : ""}`}
-                aria-pressed={active === value}
-                disabled={loading || saving != null}
-                data-testid={`stake-floor-${value}`}
-                onClick={() => void chooseFloor(value)}
-              >
-                {saving === value ? "Saving" : `$${value}`}
-              </button>
-            ))}
-          </div>
-          <div className="floor-status" data-testid="stake-floor-status" aria-live="polite">
-            {saving != null ? `Saving $${saving}…` : notice}
-          </div>
-        </section>
+
       </div>
 
         <section className="panel" data-testid="hourly-picks" aria-labelledby="hourly-picks-heading">

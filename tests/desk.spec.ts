@@ -101,6 +101,7 @@ async function mockHourlyForecast(page: Page) {
 
 async function mockCommandCenter(page: Page) {
   await page.route("**/api/desk/developer/access", (route) => route.fulfill({ json: { canAccess: true } }));
+  await page.route("**/api/desk/developer/diagnostics", (route) => route.fulfill({ status: 503, json: { error: "Diagnostics unavailable in this fixture." } }));
   await page.route("**/api/desk/command-center/status", (route) => route.fulfill({
     json: {
       checkedAt: new Date().toISOString(),
@@ -150,7 +151,7 @@ test("Command Center separates working modules from planned and unconnected entr
   await page.locator("details.ccw-planned-drawer > summary").click();
   for (const name of [
     "Polymarket", "Bitcoin Predictor", "Kalshi BTC 15M bot",
-    "Kalshi Capitalizer", "Poker Assistant",
+    "Kalshi Capitalizer",
   ]) await expect(page.getByText(name, { exact: true }).first()).toBeVisible();
   const deskRow = page.locator(".ccw-module").filter({ has: page.getByText("Bitcoin Money Bot", { exact: true }) });
   await expect(deskRow.locator(".ccw-status")).toHaveText("Available");
@@ -187,7 +188,7 @@ test("User Workspace keeps Bitcoin and Kalshi inside Money Desk", async ({ page 
   await expect(finance.getByRole("button", { name: "Open Kalshi", exact: true })).toBeVisible();
   await expect(finance.locator(".ccw-module")).toHaveCount(3);
   await page.locator("details.ccw-planned-drawer > summary").click();
-  await expect(page.getByRole("region", { name: "Not connected or planned modules", exact: true }).locator(".ccw-module")).toHaveCount(5);
+  await expect(page.getByRole("region", { name: "Not connected or planned modules", exact: true }).locator(".ccw-module")).toHaveCount(4);
   const plannedDrawer = page.locator("details.ccw-planned-drawer");
   await primary.getByRole("button", { name: "Creation", exact: true }).click();
   await expect(page.getByRole("region", { name: "Creation Bot", exact: true })).toBeVisible();

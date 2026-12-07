@@ -65,7 +65,7 @@ export async function handleApi(req: IncomingMessage, res: ServerResponse, env: 
         assistant: !providerNeedsKey(env),
         odds: Boolean(env.ODDS_API_KEY),
         weatherCompany: Boolean(env.WEATHER_COMPANY_API_KEY),
-        scanner: "hourly-et",
+        scanner: "on-demand",
         min_stake_usd: readStakeFloor(env).min_stake_usd,
       });
       return true;

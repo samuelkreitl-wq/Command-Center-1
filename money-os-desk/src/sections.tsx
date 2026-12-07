@@ -1,3 +1,4 @@
+import { deskFetch } from "./lib/desk-auth";
 import { useEffect, useState } from "react";
 import type { FormEvent } from "react";
 
@@ -161,7 +162,7 @@ export function HowToSection({ onNavigate }: { onNavigate: (destination: GuideDe
 }
 
 async function getJson<T>(url: string): Promise<T> {
-  const res = await fetch(url);
+  const res = await deskFetch(url);
   if (!res.ok) throw new Error(`HTTP ${res.status}`);
   return res.json() as Promise<T>;
 }
@@ -233,7 +234,7 @@ export function HourlySection({ onPrepare }: { onPrepare: (draft: OrderDraft) =>
     setBusy(true);
     setError("");
     try {
-      const report = await fetch("/api/desk/scan", { method: "POST" }).then(async (res) => {
+      const report = await deskFetch("/api/desk/scan", { method: "POST" }).then(async (res) => {
         if (!res.ok) throw new Error(`Scan HTTP ${res.status}`);
         return res.json() as Promise<ScanPayload>;
       });
@@ -331,7 +332,7 @@ export function AssistantSection() {
     setLog((rows) => [...rows, { role: "you", content: trimmed }]);
     setText("");
     try {
-      const res = await fetch("/api/desk/chat", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ message: trimmed }) });
+      const res = await deskFetch("/api/desk/chat", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ message: trimmed }) });
       const data = await res.json() as { reply?: string; needsKey?: boolean };
       if (data.needsKey) setNeedsKey(true);
       setLog((rows) => [...rows, { role: "desk", content: data.reply || "No reply" }]);
@@ -389,7 +390,7 @@ export function OrdersSection({ draft }: { draft: OrderDraft | null }) {
 
   const previewTrade = async () => {
     setResult(null);
-    const res = await fetch("/api/desk/orders/preview", {
+    const res = await deskFetch("/api/desk/orders/preview", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ ticker, side, count: Number(count), price: Number(price) }),
@@ -402,7 +403,7 @@ export function OrdersSection({ draft }: { draft: OrderDraft | null }) {
   const place = async (event: FormEvent) => {
     event.preventDefault();
     setResult(null);
-    const res = await fetch("/api/desk/orders", {
+    const res = await deskFetch("/api/desk/orders", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({

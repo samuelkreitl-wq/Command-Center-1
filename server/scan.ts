@@ -446,7 +446,7 @@ function finishCandidate(input: {
   const best = sides[0];
   const shard = input.market.exchange_index ?? null;
   const bankroll = shard == null ? undefined : input.bankrollByShard.get(shard);
-  const budget = bankroll == null ? 0 : bankroll * Math.min(
+  const budget = bankroll == null || input.cannotPass ? 0 : bankroll * Math.min(
     0.25 * kellyFraction(best.fair, best.price), best.price < 0.25 ? 0.05 : 1,
   );
   let lower = 0;
