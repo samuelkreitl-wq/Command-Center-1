@@ -22,6 +22,8 @@ import { fetchJson, mapPool } from "./net.js";
 import { isWeatherRecord, isWeatherTicker, weatherBlocked } from "./desk-rules.js";
 import { keysConfigured, readPositions, readShardCash, type OpenPosition } from "./kalshi-private.js";
 import { readStakeFloor } from "./moneybot-settings.js";
+import { forecastCoverage, forecastFairYes, loadForecasts, type Forecasts } from "./crypto-fair.js";
+import type { ForecastRecord } from "./forecaster.js";
 import { runRealityCheck } from "./reality.js";
 import { fairFromBooks, loadOdds, matchEvent, type OddsEvent } from "./sports.js";
 import {
@@ -113,6 +115,11 @@ async function executeScan(options: { env?: Record<string, string | undefined>; 
   });
   timestamps.kraken = new Date().toISOString();
   timestamps.coinbase = new Date().toISOString();
+  const forecasts: Forecasts = await loadForecasts(env, (url) => get(url), now.getTime(), path.join(root, "forecaster")).catch((error) => {
+    errors.push(`forecaster: ${error instanceof Error ? error.message : "unavailable"}`);
+    return {} as Forecasts;
+  });
+  timestamps.forecaster = Object.values(forecasts).map((f) => f?.created_at_et).filter(Boolean).sort().pop() || "";
 
   const oddsKey = env.ODDS_API_KEY;
   const odds = await loadOdds(oddsKey, get);
@@ -123,12 +130,22 @@ async function executeScan(options: { env?: Record<string, string | undefined>; 
   const weatherCache = new Map<string, Awaited<ReturnType<typeof loadCityForecast>>>();
 
   const cryptoMarkets = await loadSeriesMarkets(Object.keys(CRYPTO_SERIES), get, errors);
+  const unpriced = { no_forecast: 0, beyond_horizon: 0 };
   for (const market of cryptoMarkets) {
     const spec = CRYPTO_SERIES[seriesOf(market.ticker)];
     if (!spec) continue;
-    const priced = priceCrypto(market, spec, snaps[spec.symbol], byTicker, now, bankrollByShard, assumedBankroll, sizing);
+    if (spec.kind === "hourly") {
+      const coverage = forecastCoverage(forecasts[spec.symbol], market.close_time);
+      if (coverage !== "ok") {
+        unpriced[coverage] += 1;
+        continue;
+      }
+    }
+    const priced = priceCrypto(market, spec, snaps[spec.symbol], byTicker, now, bankrollByShard, assumedBankroll, sizing, forecasts[spec.symbol]);
     if (priced) modeled.push(priced);
   }
+  if (unpriced.no_forecast) errors.push(`hourly crypto: ${unpriced.no_forecast} market(s) not priced because no current forecast was available`);
+  if (unpriced.beyond_horizon) errors.push(`hourly crypto: ${unpriced.beyond_horizon} market(s) close after the forecast's :00 ET target and were not priced`);
 
   if (!blockWeather) {
     const weatherSeries = [...(categories.get("Climate and Weather") ?? [])]
@@ -219,7 +236,7 @@ async function executeScan(options: { env?: Record<string, string | undefined>; 
     }
   }
 
-  const saved = await refreshSaved(root, now, get, snaps, odds.events, byTicker, bankrollByShard, assumedBankroll, errors, sizing, env);
+  const saved = await refreshSaved(root, now, get, snaps, odds.events, byTicker, bankrollByShard, assumedBankroll, errors, sizing, env, forecasts);
   for (const record of pass) {
     if (saved.some((row) => row.market.ticker === record.market.ticker && row.side === record.side)) continue;
     writeSaved(root, record, etHourStamp(now));
@@ -293,11 +310,15 @@ function priceCrypto(
   bankrollByShard: Map<number, number>,
   assumed: number | null,
   sizing: Sizing,
+  forecast?: ForecastRecord,
 ): Candidate | null {
   if (!snap || market.floor_strike == null || !(market.floor_strike > 0)) return null;
   const minutes = market.close_time ? (Date.parse(market.close_time) - now.getTime()) / 60000 : 0;
   if (!(minutes > 0) || minutes > 60 * 36) return null;
-  const fair = cryptoFairYes({ snap, strike: market.floor_strike, minutesLeft: minutes, kind: spec.kind, nowMs: now.getTime() });
+  // Hourly crypto is priced only from the forecast. There is no flat fallback. 15-minute markets keep the flat model.
+  const fair = spec.kind === "hourly"
+    ? (forecast ? forecastFairYes({ forecast, snap, strike: market.floor_strike, closeTime: market.close_time || "", nowMs: now.getTime() }) : null)
+    : cryptoFairYes({ snap, strike: market.floor_strike, minutesLeft: minutes, kind: spec.kind, nowMs: now.getTime() });
   if (!fair) return null;
   const near = Math.abs(Math.log((snap.kraken?.price || snap.coinbase?.price || market.floor_strike) / market.floor_strike));
   const yes = Number(market.yes_ask_dollars);
@@ -310,7 +331,7 @@ function priceCrypto(
     range: fair.range,
     variants: fair.variants,
     stale: fair.stale,
-    model: "crypto lognormal",
+    model: spec.kind === "hourly" ? "crypto forecast" : "crypto lognormal",
     source: fair.source,
     proxy: fair.proxy,
     tab: "Crypto",
@@ -318,7 +339,7 @@ function priceCrypto(
     loss: `${spec.symbol} settles on the official average, not this spot proxy, and can gap through ${market.floor_strike}.`,
     bankrollByShard,
     assumed,
-    timestamps: Object.fromEntries(fair.spotsUsed.map((spot) => [spot.source, spot.ts])),
+    timestamps: { ...Object.fromEntries(fair.spotsUsed.map((spot) => [spot.source, spot.ts])), ...(spec.kind === "hourly" && forecast ? { forecaster: forecast.created_at_et } : {}) },
     bookSeenTwice: false,
     floorUsd: sizing.floorUsd,
     openTickers: sizing.openTickers,
@@ -477,7 +498,8 @@ function finishCandidate(input: {
     thresholdClears: worstClears && !input.stale,
   });
   let verdict = reality.verdict;
-  if ((input.stale || input.cannotPass || underFloor) && verdict === "PASS") verdict = "WATCH";
+  const unsizable = bankroll != null && contracts === 0 && !underFloor;
+  if ((input.stale || input.cannotPass || underFloor || unsizable) && verdict === "PASS") verdict = "WATCH";
   const shown = verdict !== "FAIL";
   const closeEt = input.market.close_time ? formatEt(input.market.close_time) : "";
   const record: DeskRecord = {
@@ -526,6 +548,8 @@ function finishCandidate(input: {
     verdict,
     watch_trigger: underFloor
       ? `under $${input.floorUsd} floor, not bumped`
+      : unsizable && verdict === "WATCH"
+      ? `sizes to 0 contracts (quarter-Kelly or ${best.depth} contracts of depth at the ask), nothing to place`
       : verdict === "WATCH"
       ? (input.cannotPass
         ? "Weather Company forecast unreachable. NWS and Open-Meteo are proxies, so this stays WATCH."
@@ -654,7 +678,9 @@ async function secondLook(candidates: Candidate[], get: Get, errors: string[]): 
       const notStale = !(candidate.record.unverified || []).includes("STALE");
       const spreadOk = candidate.record.spread != null && candidate.record.spread <= 0.03;
       const proxyOnly = (candidate.record.proxy_label || "").includes("Not the settlement");
-      if (!proxyOnly && depth >= 1 && edgeOk && notStale && spreadOk && [...failed].every((item) => item === "liquidity")) {
+      const stake = candidate.record.stake_suggestion;
+      const sizable = stake.contracts > 0 || stake.method.startsWith("quarter Kelly fraction only");
+      if (!proxyOnly && sizable && depth >= 1 && edgeOk && notStale && spreadOk && [...failed].every((item) => item === "liquidity")) {
         candidate.record.verdict = "PASS";
         candidate.record.shown_to_samuel = true;
         candidate.record.watch_trigger = undefined;
@@ -686,6 +712,7 @@ async function refreshSaved(
   errors: string[],
   sizing: Sizing,
   env: Record<string, string | undefined>,
+  forecasts: Forecasts,
 ): Promise<DeskRecord[]> {
   const kept: DeskRecord[] = [];
   const stamp = etHourStamp(now);
@@ -708,7 +735,7 @@ async function refreshSaved(
       }
       const spec = CRYPTO_SERIES[seriesOf(ticker)];
       const repriced = spec
-        ? priceCrypto(market, spec, snaps[spec.symbol], series, now, bankrollByShard, assumed, sizing)
+        ? priceCrypto(market, spec, snaps[spec.symbol], series, now, bankrollByShard, assumed, sizing, forecasts[spec.symbol])
         : parseWeatherContract(market.rules_primary || "", ticker)
           ? null
           : matchEvent(`${market.title} ${market.rules_primary}`, events)
@@ -773,27 +800,42 @@ async function loadOpenPositions(
   }
 }
 
+/**
+ * The fair value the order gate uses. Hourly crypto is forecast-backed (same as the scan); 15-minute crypto
+ * keeps the flat model. Returns null when no fair value can be computed, which the gate treats as no_server_fair.
+ */
+async function serverFair(
+  ticker: string,
+  side: "YES" | "NO",
+  get: Get,
+  env: Record<string, string | undefined>,
+): Promise<number | null> {
+  const spec = CRYPTO_SERIES[seriesOf(ticker)];
+  if (!spec) return null;
+  const nowMs = Date.now();
+  const snaps = await loadAssetSnaps(new Date(nowMs), get);
+  const { fetchMarket } = await import("./kalshi-public.js");
+  const market = await fetchMarket(ticker, get);
+  if (!market?.floor_strike || !market.close_time) return null;
+  const minutes = (Date.parse(market.close_time) - nowMs) / 60000;
+  let fair: ReturnType<typeof cryptoFairYes> = null;
+  if (spec.kind === "hourly") {
+    const forecast = (await loadForecasts(env, (url) => get(url), nowMs).catch(() => ({} as Forecasts)))[spec.symbol];
+    fair = forecast ? forecastFairYes({ forecast, snap: snaps[spec.symbol], strike: market.floor_strike, closeTime: market.close_time, nowMs }) : null;
+  } else {
+    fair = cryptoFairYes({ snap: snaps[spec.symbol], strike: market.floor_strike, minutesLeft: minutes, kind: spec.kind, nowMs });
+  }
+  if (!fair) return null;
+  return side === "YES" ? fair.fairYes : 1 - fair.range[1];
+}
+
 export async function serverFairFor(
   ticker: string,
   side: "YES" | "NO",
   get: Get = fetchJson,
+  env: Record<string, string | undefined> = process.env,
 ): Promise<number | null> {
-  const spec = CRYPTO_SERIES[seriesOf(ticker)];
-  if (!spec) return null;
-  const snaps = await loadAssetSnaps(new Date(), get);
-  const { fetchMarket } = await import("./kalshi-public.js");
-  const market = await fetchMarket(ticker, get);
-  if (!market?.floor_strike || !market.close_time) return null;
-  const minutes = (Date.parse(market.close_time) - Date.now()) / 60000;
-  const fair = cryptoFairYes({
-    snap: snaps[spec.symbol],
-    strike: market.floor_strike,
-    minutesLeft: minutes,
-    kind: spec.kind,
-    nowMs: Date.now(),
-  });
-  if (!fair) return null;
-  return side === "YES" ? fair.fairYes : 1 - fair.range[1];
+  return serverFair(ticker, side, get, env);
 }
 
 export async function serverEdgeFor(
@@ -802,23 +844,10 @@ export async function serverEdgeFor(
   price: number,
   count: number,
   get: Get = fetchJson,
+  env: Record<string, string | undefined> = process.env,
 ): Promise<number | null> {
-  const spec = CRYPTO_SERIES[seriesOf(ticker)];
-  if (!spec) return null;
-  const snaps = await loadAssetSnaps(new Date(), get);
-  const { fetchMarket } = await import("./kalshi-public.js");
-  const market = await fetchMarket(ticker, get);
-  if (!market?.floor_strike || !market.close_time) return null;
-  const minutes = (Date.parse(market.close_time) - Date.now()) / 60000;
-  const fair = cryptoFairYes({
-    snap: snaps[spec.symbol],
-    strike: market.floor_strike,
-    minutesLeft: minutes,
-    kind: spec.kind,
-    nowMs: Date.now(),
-  });
-  if (!fair) return null;
-  const fairSide = side === "YES" ? fair.fairYes : 1 - fair.range[1];
+  const fairSide = await serverFair(ticker, side, get, env);
+  if (fairSide == null) return null;
   return edgeCents(fairSide, price, count);
 }
 

@@ -142,7 +142,7 @@ export function writeStakeFloor(
   actor = "unknown",
 ): StakeFloorState {
   if (!isAllowedStakeFloor(value)) {
-    throw new StakeFloorError("min_stake_usd must be one of 1, 5, 10, 15, 20, 25");
+    throw new StakeFloorError("min_stake_usd must be one of 0, 1, 5, 10, 15, 20, 25");
   }
   const file = resolveSettingsPath(env, sharedDirExists);
   const stored = readStored(file);

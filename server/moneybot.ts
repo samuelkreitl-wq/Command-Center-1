@@ -79,7 +79,7 @@ export async function handleMoneybot(
       if (req.method === "POST") {
         const body = await readJsonObject(req);
         if (!isAllowedStakeFloor(body.min_stake_usd)) {
-          send(res, 400, { error: "min_stake_usd must be one of 1, 5, 10, 15, 20, 25" });
+          send(res, 400, { error: "min_stake_usd must be one of 0, 1, 5, 10, 15, 20, 25" });
           return true;
         }
         send(res, 200, stakeFloorPayload(writeStakeFloor(env, body.min_stake_usd, new Date(), undefined, actor.actor)));

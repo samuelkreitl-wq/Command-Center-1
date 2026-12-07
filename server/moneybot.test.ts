@@ -9,7 +9,7 @@ import { handleApi } from "./index.js";
 import { handleMoneybot, resolveSettingsPath, SHARED_SETTINGS_PATH, type MoneybotDeps } from "./moneybot.js";
 import { CLOB_TOKEN_WARNING, evaluatePick, POLYMARKET_KEYLESS_NOTE, readClobTokenIds, readHourly } from "./moneybot-picks.js";
 
-const ALLOWED = [1, 5, 10, 15, 20, 25];
+const ALLOWED = [0, 1, 5, 10, 15, 20, 25];
 const DESK_TOKEN = "test-desk-token";
 
 function envIn(dir: string, extra: Record<string, string> = {}): Record<string, string | undefined> {
@@ -64,7 +64,7 @@ async function post(base: string, pathname: string, body: unknown) {
   return { status: res.status, json };
 }
 
-test("stake floor accepts each allowed value, rejects the rest, and defaults to $1", async () => {
+test("stake floor accepts each allowed value, rejects the rest, and defaults to no minimum", async () => {
   const dir = mkdtempSync(path.join(tmpdir(), "moneybot-floor-"));
   const env = envIn(dir);
   try {
@@ -72,7 +72,7 @@ test("stake floor accepts each allowed value, rejects the rest, and defaults to 
       const first = await api(base, "/api/moneybot/floor");
       const opened = await first.json() as { min_stake_usd: number; source: string };
       assert.equal(first.status, 200);
-      assert.equal(opened.min_stake_usd, 1);
+      assert.equal(opened.min_stake_usd, 0);
       assert.equal(opened.source, "default");
       assert.equal(existsSync(env.MONEYBOT_SETTINGS_PATH!), false);
 
@@ -90,10 +90,10 @@ test("stake floor accepts each allowed value, rejects the rest, and defaults to 
       assert.equal(file.min_stake_usd, 25);
       assert.equal(Number.isNaN(Date.parse(file.updated_at)), false);
 
-      for (const bad of [0, 2, 7, 30, 5.5, -1, "5", null, true, [], {}]) {
+      for (const bad of [2, 7, 30, 5.5, -1, "5", null, true, [], {}]) {
         const rejected = await post(base, "/api/moneybot/floor", { min_stake_usd: bad });
         assert.equal(rejected.status, 400);
-        assert.match(String(rejected.json.error), /1, 5, 10, 15, 20, 25/);
+        assert.match(String(rejected.json.error), /0, 1, 5, 10, 15, 20, 25/);
       }
       const still = JSON.parse(readFileSync(env.MONEYBOT_SETTINGS_PATH!, "utf8")) as { min_stake_usd: number };
       assert.equal(still.min_stake_usd, 25);
@@ -154,7 +154,7 @@ test("hourly picks label a sample when no scan exists and do not bump under the 
       assert.equal(low.floor_usd, 5);
       assert.equal(low.verdict, "SKIP");
       assert.equal(low.eligible, false);
-      assert.match(String(low.reason), /Strict no-bumping/);
+      assert.match(String(low.reason), /never raised/);
       const poly = body.picks.find((pick) => pick.id === "sample-poly");
       assert.ok(poly);
       assert.equal(poly.manual_only, true);
