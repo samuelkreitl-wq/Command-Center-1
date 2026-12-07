@@ -83,9 +83,11 @@ async function executeScan(options: { env?: Record<string, string | undefined>; 
   mkdirSync(root, { recursive: true });
   const errors: string[] = [];
   const timestamps: Record<string, string> = { scan: now.toISOString() };
-  const bankrollByShard = await loadBankroll(env, errors);
+  const loadedCash = await loadBankroll(env, errors);
+  const bankrollByShard = loadedCash.cash;
   const assumed = Number(env.MONEY_DESK_ASSUMED_BANKROLL);
-  const assumedBankroll = Number.isFinite(assumed) && assumed > 0 ? assumed : null;
+  // A live breakdown replaces the assumed bankroll. A missing shard is not filled in from it.
+  const assumedBankroll = loadedCash.live ? null : (Number.isFinite(assumed) && assumed > 0 ? assumed : null);
   const positions = await loadOpenPositions(env, errors, options.positions);
   const sizing: Sizing = {
     floorUsd: readStakeFloor(env).min_stake_usd,
@@ -460,12 +462,9 @@ function finishCandidate(input: {
   const best = sides[0];
   const shard = input.market.exchange_index ?? meta?.exchange_index ?? null;
   const bankroll = shard != null && input.bankrollByShard.has(shard) ? input.bankrollByShard.get(shard)! : input.assumed;
-  const wanted = bankroll != null ? quarterKellyContracts(best.fair, best.price, bankroll, Math.max(best.depth, 0)) : 0;
-  let contracts = wanted;
-  if (bankroll != null && best.price < 0.25 && best.price > 0) {
-    const capContracts = Math.floor((0.05 * bankroll) / best.price + 1e-9);
-    contracts = Math.min(contracts, Math.max(0, capContracts));
-  }
+  let contracts = bankroll != null
+    ? quarterKellyContracts(best.fair, best.price, bankroll, Math.max(best.depth, 0), multiplier)
+    : 0;
   const underFloor = bankroll != null && contracts * best.price + 1e-9 < input.floorUsd;
   if (underFloor) contracts = 0;
   const evalCount = contracts > 0 ? contracts : 1;
@@ -539,9 +538,9 @@ function finishCandidate(input: {
       method: bankroll == null
         ? "quarter Kelly fraction only; shard cash unread and MONEY_DESK_ASSUMED_BANKROLL unset"
         : cashKnown
-          ? "quarter Kelly of cash on this shard"
+          ? "quarter Kelly of cash on this shard, fees included, whole contracts, never rounded up"
           : "quarter Kelly of MONEY_DESK_ASSUMED_BANKROLL (not the live shard balance)",
-      cash_needed_on_shard: shard == null ? {} : { [String(shard)]: round2(contracts * best.price) },
+      cash_needed_on_shard: shard == null ? {} : { [String(shard)]: round2(contracts * best.price + (contracts ? takerFeeDollars(best.price, contracts, multiplier) : 0)) },
       transfer_needed: cashKnown ? undefined : "Shard cash was not read. No transfer is sent.",
     },
     confidence: input.variants.length >= 4 && !input.stale ? "medium" : "low",
@@ -771,18 +770,19 @@ async function refreshSaved(
   return kept;
 }
 
-async function loadBankroll(env: Record<string, string | undefined>, errors: string[]): Promise<Map<number, number>> {
-  const map = new Map<number, number>();
-  if (!keysConfigured(env)) return map;
+async function loadBankroll(env: Record<string, string | undefined>, errors: string[]): Promise<{ cash: Map<number, number>; live: boolean }> {
+  const cash = new Map<number, number>();
+  if (!keysConfigured(env)) return { cash, live: false };
   try {
     const rows = await readShardCash(env);
     for (const row of rows) {
-      if (row.dollars != null) map.set(row.index, row.dollars);
+      if (row.dollars != null) cash.set(row.index, row.dollars);
     }
+    return { cash, live: true };
   } catch (error) {
     errors.push(`balance: ${error instanceof Error ? error.message : "unread"}`);
+    return { cash, live: true };
   }
-  return map;
 }
 
 async function loadOpenPositions(

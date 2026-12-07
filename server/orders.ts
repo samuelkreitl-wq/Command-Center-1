@@ -169,15 +169,15 @@ export async function placeConfirmedOrder(input: OrderRequest, deps: OrderDeps):
   }
   const stake = count * price;
   const kellyCap = 0.25 * kellyFraction(fair, price) * available;
-  if (stake > kellyCap + 1e-9) {
-    return reject(409, "over_kelly", "Stake is above quarter-Kelly of shard cash. Nothing was placed.", true);
+  if (cost > kellyCap + 1e-9) {
+    return reject(409, "over_kelly", "Stake plus fee is above quarter-Kelly of shard cash. Nothing was placed.", true);
   }
   const floor = readStakeFloor(deps.env).min_stake_usd;
   if (stake + 1e-9 < floor) {
     return reject(409, "under_floor", `Stake is under the $${floor} floor. The stake is not raised. Nothing was placed.`, true);
   }
-  if (price < 0.25 && stake > available * 0.05 + 1e-9) {
-    return reject(409, "longshot_cap", "Longshot stake is above 5% of shard cash. Nothing was placed.", true);
+  if (price < 0.25 && cost > available * 0.05 + 1e-9) {
+    return reject(409, "longshot_cap", "Longshot stake plus fee is above 5% of shard cash. Nothing was placed.", true);
   }
   let positions: OpenPosition[] = [];
   try {
@@ -403,6 +403,6 @@ export async function previewOrder(input: { ticker: string; side: "YES" | "NO"; 
     cash_error: deps.includeCash ? cashError : "",
     needs_keys: !keysConfigured(deps.env),
     needs_password: !passwordConfigured(deps.env.MONEY_DESK_APPROVAL_PASSWORD),
-    transfer: "This app does not move cash between shards.",
+    transfer: "This preview does not move cash. A shard transfer is sent only by requestIntraExchangeTransfer after KALSHI_TRANSFER_APPROVED=yes.",
   };
 }

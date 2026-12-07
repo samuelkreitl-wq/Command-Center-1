@@ -7,6 +7,7 @@ import {
   edgeCents,
   kellyFraction,
   lognormalAbove,
+  quarterKellyBudget,
   quarterKellyContracts,
   takerFeeDollars,
 } from "./pricing";
@@ -26,11 +27,16 @@ test("edge is fair minus ask minus the per-contract fee", () => {
   assert.equal(clearsEdgeThreshold(2, 0.9), false);
 });
 
-test("quarter Kelly sizes from the shard bankroll and the depth", () => {
+test("quarter Kelly sizes from the bucket cash, with the fee inside the budget, and never rounds up", () => {
   assert.ok(Math.abs(kellyFraction(0.6, 0.4) - (0.2 / 0.6)) < 1e-9);
-  assert.equal(quarterKellyContracts(0.6, 0.4, 100, 50), 20);
+  // 0.25 * (0.2/0.6) * 100 = 8.333. Twenty contracts cost 8.00 + 0.34 fee, which is over the budget.
+  assert.equal(quarterKellyContracts(0.6, 0.4, 100, 50), 19);
   assert.equal(quarterKellyContracts(0.6, 0.4, 100, 3), 3);
   assert.equal(quarterKellyContracts(0.4, 0.5, 100, 10), 0);
+  assert.equal(quarterKellyContracts(0.6, 0.4, 0.39, 10), 0);
+  const longshotBudget = quarterKellyBudget(0.5, 0.2, 100);
+  assert.ok(Math.abs(longshotBudget - 5) < 1e-9);
+  assert.equal(quarterKellyContracts(0.5, 0.2, 100, 100), 23);
 });
 
 test("lognormal fair is near one half at the strike and respects distance", () => {

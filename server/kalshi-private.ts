@@ -2,11 +2,12 @@ import { kalshiAuthHeaders, kalshiBase, KALSHI_PREFIX, loadPrivateKeyPem } from 
 
 export type ShardCash = { index: number; dollars: number | null; label: string };
 
-const FALLBACK_LABELS: Record<number, string> = {
-  0: "general",
-  1: "combos",
-  2: "crypto and commodities",
-  3: "sports",
+/** Kalshi exchange_index buckets. Orders and sizing use only the market's own index. */
+export const BUCKET_LABELS: Record<number, string> = {
+  0: "Default (FX, NFL, NHL, economics)",
+  1: "Combos",
+  2: "Crypto & Commodities",
+  3: "Tennis/Baseball/Basketball",
 };
 
 export function keysConfigured(env: Record<string, string | undefined>): boolean {
@@ -38,26 +39,33 @@ export async function signedKalshi(
   return { status: res.status, body: parsed };
 }
 
+type BalanceRow = { exchange_index?: unknown; balance?: unknown; balance_dollars?: unknown };
+
+/** Reads balance_breakdown only. A missing breakdown is not turned into a guessed shard balance. */
+export function parseBalanceBreakdown(body: unknown): { present: boolean; rows: ShardCash[] } {
+  const payload = (body ?? {}) as { balance_breakdown?: unknown };
+  if (!Array.isArray(payload.balance_breakdown)) return { present: false, rows: [] };
+  const rows: ShardCash[] = [];
+  for (const row of payload.balance_breakdown as BalanceRow[]) {
+    if (!row || typeof row !== "object") continue;
+    const index = Number(row.exchange_index);
+    if (!Number.isInteger(index) || index < 0) continue;
+    const dollarsText = typeof row.balance_dollars === "string" ? row.balance_dollars : undefined;
+    const cents = typeof row.balance === "number" ? row.balance : undefined;
+    rows.push({ index, dollars: dollarsOf(dollarsText, cents), label: shardLabel(index) });
+  }
+  return { present: true, rows };
+}
+
 export async function readShardCash(env: Record<string, string | undefined>): Promise<ShardCash[]> {
   const { status, body } = await signedKalshi(env, "GET", "/portfolio/balance");
   if (status >= 400) {
     const message = typeof body === "object" && body && "message" in body ? String((body as { message?: unknown }).message) : `HTTP ${status}`;
     throw new Error(message);
   }
-  const payload = (body ?? {}) as {
-    balance?: number;
-    balance_dollars?: string;
-    balance_breakdown?: Array<{ exchange_index?: number; balance?: number; balance_dollars?: string }>;
-  };
-  const rows = payload.balance_breakdown;
-  if (Array.isArray(rows) && rows.length) {
-    return rows.map((row) => ({
-      index: Number(row.exchange_index ?? 0),
-      dollars: dollarsOf(row.balance_dollars, row.balance),
-      label: FALLBACK_LABELS[Number(row.exchange_index ?? 0)] || `shard ${row.exchange_index}`,
-    }));
-  }
-  return [{ index: 0, dollars: dollarsOf(payload.balance_dollars, payload.balance), label: FALLBACK_LABELS[0] }];
+  const parsed = parseBalanceBreakdown(body);
+  if (!parsed.present) throw new Error("balance_breakdown was not in the balance response");
+  return parsed.rows;
 }
 
 function dollarsOf(dollars: string | undefined, cents: number | undefined): number | null {
@@ -67,7 +75,7 @@ function dollarsOf(dollars: string | undefined, cents: number | undefined): numb
 }
 
 export function shardLabel(index: number): string {
-  return FALLBACK_LABELS[index] || `shard ${index}`;
+  return BUCKET_LABELS[index] || `shard ${index}`;
 }
 
 export type OpenPosition = { ticker: string; contracts: number };
