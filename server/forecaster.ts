@@ -167,21 +167,21 @@ function firstRows(result: Record<string, unknown>): unknown[] {
   return result[key] as unknown[];
 }
 
-export async function fetchOhlc(pair: string, fetcher: Fetcher): Promise<Candle[]> {
-  const rows = firstRows(await getKraken(`${KRAKEN}/OHLC?pair=${pair}&interval=60`, fetcher)) as string[][];
+export async function fetchOhlc(pair: string, fetcher: Fetcher, tries = 3): Promise<Candle[]> {
+  const rows = firstRows(await getKraken(`${KRAKEN}/OHLC?pair=${pair}&interval=60`, fetcher, tries)) as string[][];
   return rows.map((r) => ({ t: Number(r[0]), o: Number(r[1]), h: Number(r[2]), l: Number(r[3]), c: Number(r[4]), vwap: Number(r[5]), v: Number(r[6]), n: Number(r[7]) }));
 }
 
-export async function fetchSpot(pair: string, fetcher: Fetcher): Promise<number> {
-  const result = await getKraken(`${KRAKEN}/Ticker?pair=${pair}`, fetcher);
+export async function fetchSpot(pair: string, fetcher: Fetcher, tries = 3): Promise<number> {
+  const result = await getKraken(`${KRAKEN}/Ticker?pair=${pair}`, fetcher, tries);
   const key = Object.keys(result)[0];
   const last = Number((result[key] as { c: string[] }).c[0]);
   if (!Number.isFinite(last) || last <= 0) throw new Error(`bad spot for ${pair}`);
   return last;
 }
 
-export async function fetchLastTradeSeconds(pair: string, fetcher: Fetcher): Promise<number | null> {
-  const trades = firstRows(await getKraken(`${KRAKEN}/Trades?pair=${pair}&count=1`, fetcher)) as unknown[][];
+export async function fetchLastTradeSeconds(pair: string, fetcher: Fetcher, tries = 3): Promise<number | null> {
+  const trades = firstRows(await getKraken(`${KRAKEN}/Trades?pair=${pair}&count=1`, fetcher, tries)) as unknown[][];
   return trades.length ? Number(trades[trades.length - 1][2]) : null;
 }
 
@@ -297,6 +297,8 @@ export type RunOptions = {
   now?: () => number;
   trigger?: string;
   assets?: Asset[];
+  /** Attempts per Kraken request. Default 3. */
+  tries?: number;
 };
 
 export async function runForecast(options: RunOptions = {}): Promise<ForecastRun> {
@@ -305,6 +307,7 @@ export async function runForecast(options: RunOptions = {}): Promise<ForecastRun
   const now = options.now ?? Date.now;
   const root = forecasterRoot(env);
   const assets = options.assets ?? ASSET_LIST;
+  const tries = options.tries ?? 3;
   const startedMs = now();
   const H = hourFloorMs(startedMs);
   const Hkey = hourKey(H);
@@ -329,7 +332,7 @@ export async function runForecast(options: RunOptions = {}): Promise<ForecastRun
       const have = new Map(forecasts.map((f) => [f.forecast_hour_et, f]));
       const scored = new Set(loadRows<ScoreRecord>(root, "scores", asset).map((s) => s.forecast_hour_et));
       const haveActual = new Set(loadRows<{ hour_et: string }>(root, "actuals", asset).map((x) => x.hour_et));
-      const candles = await fetchOhlc(pair, fetcher);
+      const candles = await fetchOhlc(pair, fetcher, tries);
       const byT = new Map(candles.map((c) => [c.t, c]));
 
       // 1. score any forecast whose hour has ended (catch-up included)
@@ -376,8 +379,8 @@ export async function runForecast(options: RunOptions = {}): Promise<ForecastRun
         run.duplicates_skipped.push(asset);
         continue;
       }
-      const spot = await fetchSpot(pair, fetcher);
-      const ltt = await fetchLastTradeSeconds(pair, fetcher);
+      const spot = await fetchSpot(pair, fetcher, tries);
+      const ltt = await fetchLastTradeSeconds(pair, fetcher, tries);
       const completed = candles.filter((c) => c.t * 1000 + HOUR_MS <= startedMs);
       const lastDone = completed[completed.length - 1];
       if (!lastDone || lastDone.t * 1000 !== H - HOUR_MS) {
