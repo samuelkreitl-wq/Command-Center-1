@@ -1,16 +1,16 @@
 import { appendFileSync, existsSync, mkdirSync, readdirSync, readFileSync, statSync } from "node:fs";
 import path from "node:path";
 import { clearsEdgeThreshold, MIN_EDGE_CENTS, MIN_EDGE_PRICE_FRACTION } from "../money-os-desk/src/lib/pricing.js";
+import { CLOB_TOKEN_WARNING, POLYMARKET_BADGE, POLYMARKET_KEYLESS_NOTE } from "../money-os-desk/src/lib/moneybot-rules.js";
 import { readStakeFloor, STAKE_FLOOR_NOTE } from "./moneybot-settings.js";
+
+export { CLOB_TOKEN_WARNING, POLYMARKET_BADGE, POLYMARKET_KEYLESS_NOTE };
 
 export const SHARED_SCANS_DIR = "/home/box/shared/money-desk/moneybot/data/scans";
 export const SAMPLE_LABEL = "Sample fallback — no live scan file is on disk. These rows are not a live forecast.";
 export const UNREADABLE_SAMPLE_LABEL = "Sample fallback — the latest scan file could not be read. These rows are not a live forecast.";
 export const DRY_RUN_CONFIRMATION = "Dry Run Recorded";
-export const POLYMARKET_BADGE = "Manual Review Only — Auto-Execution Parked";
 export const POLYMARKET_PARKED_ERROR = "Polymarket auto-placement is parked. Manual Review Only — Auto-Execution Parked. Nothing was sent.";
-export const POLYMARKET_KEYLESS_NOTE = "Polymarket scanning uses public keyless endpoints only. No API key is required or requested. Auto-execution stays parked.";
-export const CLOB_TOKEN_WARNING = "No CLOB token id on this pick. Shown as scan-only. Nothing is sent.";
 
 const TICKER = /^[A-Za-z0-9._-]{2,80}$/;
 

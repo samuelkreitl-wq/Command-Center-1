@@ -1,11 +1,14 @@
 import { useEffect, useState } from "react";
 import type { FormEvent } from "react";
-
-const STAKE_FLOORS = [1, 5, 10, 15, 20, 25] as const;
-const FLOOR_NOTE = "Strict no-bumping — picks below this floor are skipped";
-const POLYMARKET_BADGE = "Manual Review Only — Auto-Execution Parked";
-const POLYMARKET_KEYLESS_NOTE = "Polymarket scanning uses public keyless endpoints only. No API key is required or requested. Auto-execution stays parked.";
-const CLOB_TOKEN_WARNING = "No CLOB token id on this pick. Shown as scan-only. Nothing is sent.";
+import {
+  ALLOWED_STAKE_FLOORS,
+  CLOB_TOKEN_WARNING,
+  DEFAULT_STAKE_FLOOR,
+  POLYMARKET_BADGE,
+  POLYMARKET_KEYLESS_NOTE,
+  STAKE_FLOOR_NOTE,
+} from "./lib/moneybot-rules";
+import { readJson } from "./lib/read-json";
 
 type FloorPayload = {
   min_stake_usd: number;
@@ -74,13 +77,6 @@ type SuggestPayload = {
   label?: string | null;
   sample?: boolean;
 };
-
-async function readJson<T>(url: string): Promise<T> {
-  const res = await fetch(url);
-  const data = await res.json().catch(() => ({})) as T & { error?: string };
-  if (!res.ok) throw new Error(data.error || `HTTP ${res.status}`);
-  return data;
-}
 
 function sourceLabel(source: FloorPayload["source"] | undefined): string {
   if (source === "env") return "Environment override";
@@ -254,9 +250,9 @@ export function MoneyBotSection() {
           <div className="floor-summary">
             <div className="subtle-label">Quarter-Kelly stake floor</div>
             <div className="floor-value" data-testid="stake-floor-value">{loading || active == null ? "—" : money(active)}</div>
-            <p className="floor-note">{floor?.note || FLOOR_NOTE}</p>
+            <p className="floor-note">{floor?.note || STAKE_FLOOR_NOTE}</p>
             <p className="floor-meta">{hourly?.sample ? hourly.label : hourly?.scanned_at ? `Latest scan ${when(hourly.scanned_at)}` : loading ? "Reading the scan" : "No scan timestamp"}</p>
-            {floor?.source === "default" && !loading && <p className="floor-meta">Default $5 until a floor is saved.</p>}
+            {floor?.source === "default" && !loading && <p className="floor-meta">{`Default $${DEFAULT_STAKE_FLOOR} until a floor is saved.`}</p>}
             {floor?.source === "env" && <p className="floor-meta">MONEYBOT_MIN_STAKE_USD is the active floor.</p>}
             {floor?.updated_at && <p className="floor-meta">Updated {when(floor.updated_at)}</p>}
           </div>
@@ -290,7 +286,7 @@ export function MoneyBotSection() {
             </div>
           </div>
           <div className="floor-pills" role="group" aria-label="Quarter-Kelly stake floor" aria-busy={saving != null}>
-            {STAKE_FLOORS.map((value) => (
+            {ALLOWED_STAKE_FLOORS.map((value) => (
               <button
                 key={value}
                 type="button"

@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import type { FormEvent } from "react";
+import { readJson } from "./lib/read-json";
 
 export type OrderDraft = {
   ticker: string;
@@ -42,12 +43,6 @@ type ScanPayload = {
   errors?: string[];
   timestamps?: Record<string, string>;
 };
-
-async function getJson<T>(url: string): Promise<T> {
-  const res = await fetch(url);
-  if (!res.ok) throw new Error(`HTTP ${res.status}`);
-  return res.json() as Promise<T>;
-}
 
 function ageLabel(iso?: string, liveMs = 60_000): "STALE" | "fresh" | "—" {
   if (!iso) return "—";
@@ -101,8 +96,8 @@ export function HourlySection({ onPrepare }: { onPrepare: (draft: OrderDraft) =>
 
   const load = async () => {
     const [latest, log] = await Promise.all([
-      getJson<ScanPayload>("/api/desk/scan/latest"),
-      getJson<{ rows: string[][] }>("/api/desk/scan/history"),
+      readJson<ScanPayload>("/api/desk/scan/latest"),
+      readJson<{ rows: string[][] }>("/api/desk/scan/history"),
     ]);
     setScan(latest);
     setHistory(log.rows || []);
@@ -121,7 +116,7 @@ export function HourlySection({ onPrepare }: { onPrepare: (draft: OrderDraft) =>
         return res.json() as Promise<ScanPayload>;
       });
       setScan(report);
-      const log = await getJson<{ rows: string[][] }>("/api/desk/scan/history");
+      const log = await readJson<{ rows: string[][] }>("/api/desk/scan/history");
       setHistory(log.rows || []);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Scan failed");
@@ -174,7 +169,7 @@ export function HourlySection({ onPrepare }: { onPrepare: (draft: OrderDraft) =>
 export function ArbSection() {
   const [state, setState] = useState<{ needsKey?: boolean; error?: string; rows?: Array<Record<string, unknown>>; scannedAt?: string } | null>(null);
   useEffect(() => {
-    void getJson<typeof state>("/api/desk/arb").then(setState).catch(() => setState({ needsKey: true, error: "Arb lookup failed." }));
+    void readJson<typeof state>("/api/desk/arb").then(setState).catch(() => setState({ needsKey: true, error: "Arb lookup failed." }));
   }, []);
   return (
     <main className="main" data-testid="section-arb">
@@ -205,7 +200,7 @@ export function AssistantSection() {
   const [text, setText] = useState("");
   const [busy, setBusy] = useState(false);
   useEffect(() => {
-    void getJson<{ xai: boolean }>("/api/desk/status").then((status) => setNeedsKey(!status.xai)).catch(() => setNeedsKey(true));
+    void readJson<{ xai: boolean }>("/api/desk/status").then((status) => setNeedsKey(!status.xai)).catch(() => setNeedsKey(true));
   }, []);
   const send = async (message: string) => {
     const trimmed = message.trim();
@@ -266,8 +261,8 @@ export function OrdersSection({ draft }: { draft: OrderDraft | null }) {
   }, [draft]);
 
   useEffect(() => {
-    void getJson<{ kalshiKey: boolean; approvalPassword: boolean }>("/api/desk/status").then(setStatus).catch(() => setStatus(null));
-    void getJson<{ orders: Array<Record<string, unknown>> }>("/api/desk/orders/log").then((data) => setLog(data.orders || [])).catch(() => undefined);
+    void readJson<{ kalshiKey: boolean; approvalPassword: boolean }>("/api/desk/status").then(setStatus).catch(() => setStatus(null));
+    void readJson<{ orders: Array<Record<string, unknown>> }>("/api/desk/orders/log").then((data) => setLog(data.orders || [])).catch(() => undefined);
   }, [result]);
 
   const previewTrade = async () => {

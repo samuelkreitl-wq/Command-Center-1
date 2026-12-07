@@ -1,3 +1,4 @@
+import { impliedAskFromBid } from "../money-os-desk/src/lib/orderbook.js";
 import { fetchJson } from "./net.js";
 
 export type RawMarket = {
@@ -91,9 +92,9 @@ export async function fetchOrderbook(ticker: string, get: typeof fetchJson = fet
   const yesBid = bestYes ? num(bestYes[0]) : 0;
   const noBid = bestNo ? num(bestNo[0]) : 0;
   return {
-    yesAsk: noBid > 0 ? Math.round((1 - noBid) * 10000) / 10000 : 0,
+    yesAsk: impliedAskFromBid(noBid),
     yesAskSize: bestNo ? num(bestNo[1]) : 0,
-    noAsk: yesBid > 0 ? Math.round((1 - yesBid) * 10000) / 10000 : 0,
+    noAsk: impliedAskFromBid(yesBid),
     noAskSize: bestYes ? num(bestYes[1]) : 0,
   };
 }

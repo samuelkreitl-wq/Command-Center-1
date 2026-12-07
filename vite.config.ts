@@ -1,4 +1,8 @@
+import path from "node:path";
+import { fileURLToPath } from "node:url";
 import { defineConfig } from "vite";
+
+const repoRoot = path.dirname(fileURLToPath(import.meta.url));
 
 // Fixed public-data upstreams only; never accept arbitrary proxy targets.
 const proxy = {
@@ -20,7 +24,7 @@ const proxy = {
 
 export default defineConfig({
   root: "money-os-desk",
-  server: { host: "0.0.0.0", port: 5000, strictPort: true, allowedHosts: true, proxy },
+  server: { host: "0.0.0.0", port: 5000, strictPort: true, allowedHosts: true, proxy, fs: { allow: [repoRoot] } },
   preview: { host: "0.0.0.0", port: 5000, strictPort: true, allowedHosts: true, proxy },
   build: { outDir: "../dist", emptyOutDir: true },
 });

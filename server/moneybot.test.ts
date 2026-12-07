@@ -55,7 +55,7 @@ async function post(base: string, pathname: string, body: unknown) {
   return { status: res.status, json };
 }
 
-test("stake floor accepts each allowed value, rejects the rest, and defaults to $5", async () => {
+test("stake floor accepts each allowed value, rejects the rest, and defaults to $1", async () => {
   const dir = mkdtempSync(path.join(tmpdir(), "moneybot-floor-"));
   const env = envIn(dir);
   try {
@@ -63,7 +63,7 @@ test("stake floor accepts each allowed value, rejects the rest, and defaults to 
       const first = await fetch(`${base}/api/moneybot/floor`);
       const opened = await first.json() as { min_stake_usd: number; source: string };
       assert.equal(first.status, 200);
-      assert.equal(opened.min_stake_usd, 5);
+      assert.equal(opened.min_stake_usd, 1);
       assert.equal(opened.source, "default");
       assert.equal(existsSync(env.MONEYBOT_SETTINGS_PATH!), false);
 
@@ -127,7 +127,7 @@ test("settings path uses the explicit file, then the shared directory, then the 
 test("hourly picks label a sample when no scan exists and do not bump under the floor", async () => {
   const dir = mkdtempSync(path.join(tmpdir(), "moneybot-sample-"));
   try {
-    await withApi(envIn(dir), async (base) => {
+    await withApi(envIn(dir, { MONEYBOT_MIN_STAKE_USD: "5" }), async (base) => {
       const body = await (await fetch(`${base}/api/moneybot/hourly`)).json() as {
         sample: boolean;
         label: string;

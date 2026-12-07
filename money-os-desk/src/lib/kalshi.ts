@@ -3,6 +3,8 @@
  * Series: KXBTC15M (15m BTC direction). 5m: null until listed.
  */
 
+import { impliedAskFromBid } from "./orderbook";
+import { fetchPublicJson } from "./public-fetch";
 import type { ContractWindow, MarketWindow } from "./types";
 
 export const KALSHI_BASE =
@@ -37,14 +39,7 @@ function dollars(s?: string): number {
 
 async function getJson(path: string): Promise<unknown> {
   const url = path.startsWith("http") ? path : `${KALSHI_BASE}${path}`;
-  const res = await fetch(url, {
-    headers: { Accept: "application/json" },
-    signal: AbortSignal.timeout(15000),
-  });
-  if (!res.ok) {
-    throw new Error(`Kalshi HTTP ${res.status} ${url}`);
-  }
-  return res.json();
+  return fetchPublicJson(url, "Kalshi");
 }
 
 export function mapMarketToContract(
@@ -164,11 +159,7 @@ export async function fetchOrderbookAsks(ticker: string): Promise<{
     ? Number(yesBids[yesBids.length - 1][0])
     : 0;
   const bestNoBid = noBids.length ? Number(noBids[noBids.length - 1][0]) : 0;
-  const yesAsk =
-    bestNoBid > 0 ? Math.round((1 - bestNoBid) * 10000) / 10000 : 0;
-  const noAsk =
-    bestYesBid > 0 ? Math.round((1 - bestYesBid) * 10000) / 10000 : 0;
-  return { yesAsk, noAsk };
+  return { yesAsk: impliedAskFromBid(bestNoBid), noAsk: impliedAskFromBid(bestYesBid) };
 }
 
 export async function enrichContractQuotes(

@@ -13,6 +13,7 @@ import { runScan, serverEdgeFor } from "./scan.js";
 import { startHourlyScanner } from "./scheduler.js";
 import { deskRoot, readHistory, readOrderLog } from "./store.js";
 import { readFileSync } from "node:fs";
+import { handleAlfonzo } from "./alfonzo.js";
 import { handleMoneybot, readStakeFloor } from "./moneybot.js";
 
 const HOST = "0.0.0.0";
@@ -126,6 +127,10 @@ export async function handleApi(req: IncomingMessage, res: ServerResponse, env: 
       send(res, result.ok ? 200 : result.status, result);
       return true;
     }
+    if (url.pathname.startsWith("/api/desk/alfonzo")) {
+      await handleAlfonzo(req, res, env, () => readBody(req));
+      return true;
+    }
     send(res, 404, { error: "Unknown desk route" });
     return true;
   } catch (error) {
@@ -202,7 +207,7 @@ export function start(env: Record<string, string | undefined> = process.env): vo
     void import("vite").then(async ({ createServer: createVite }) => {
       const instance = await createVite({
         root: path.join(process.cwd(), "money-os-desk"),
-        server: { middlewareMode: true, hmr: { server } },
+        server: { middlewareMode: true, hmr: { server }, fs: { allow: [process.cwd()] } },
         appType: "spa",
       });
       vite = instance;

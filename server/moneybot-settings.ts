@@ -1,9 +1,12 @@
 import { existsSync, mkdirSync, readFileSync, renameSync, statSync, writeFileSync } from "node:fs";
 import path from "node:path";
+import {
+  ALLOWED_STAKE_FLOORS,
+  DEFAULT_STAKE_FLOOR,
+  STAKE_FLOOR_NOTE,
+} from "../money-os-desk/src/lib/moneybot-rules.js";
 
-export const ALLOWED_STAKE_FLOORS = [1, 5, 10, 15, 20, 25] as const;
-export const DEFAULT_STAKE_FLOOR = 5;
-export const STAKE_FLOOR_NOTE = "Strict no-bumping — picks below this floor are skipped";
+export { ALLOWED_STAKE_FLOORS, DEFAULT_STAKE_FLOOR, STAKE_FLOOR_NOTE };
 export const SHARED_SETTINGS_DIR = "/home/box/shared/money-desk/config";
 export const SHARED_SETTINGS_PATH = "/home/box/shared/money-desk/config/runtime_settings.json";
 
