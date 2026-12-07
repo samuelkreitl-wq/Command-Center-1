@@ -1,0 +1,28 @@
+kind = "web"
+previewPath = "/"
+title = "$3 Command Center"
+description = "A unified personal command center that brings projects, research, money, BTC15, sports, decisions, files, browser, terminal, and AI tools into one authenticated workspace."
+version = "1.0.0"
+id = "artifacts/command-center"
+router = "path"
+
+[[services]]
+name = "web"
+paths = [ "/" ]
+localPort = 23748
+
+[services.development]
+run = "pnpm --filter @workspace/command-center run dev"
+
+[services.production]
+build = [ "pnpm", "--filter", "@workspace/command-center", "run", "build" ]
+serve = "static"
+publicDir = "artifacts/command-center/dist/public"
+
+[[services.production.rewrites]]
+from = "/*"
+to = "/index.html"
+
+[services.env]
+PORT = "23748"
+BASE_PATH = "/"
