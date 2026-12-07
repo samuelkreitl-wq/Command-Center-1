@@ -13,6 +13,9 @@ import { runScan, serverEdgeFor } from "./scan.js";
 import { startHourlyScanner } from "./scheduler.js";
 import { deskRoot, readHistory, readOrderLog } from "./store.js";
 import { readFileSync } from "node:fs";
+import { handleAlfonzo } from "./alfonzo.js";
+import { providerNeedsKey, selectedProvider } from "./ai.js";
+import { authorize } from "./auth.js";
 import { handleMoneybot, readStakeFloor } from "./moneybot.js";
 
 const HOST = "0.0.0.0";
@@ -52,11 +55,42 @@ export async function handleApi(req: IncomingMessage, res: ServerResponse, env: 
         kalshiKey: keysConfigured(env),
         approvalPassword: passwordConfigured(env.MONEY_DESK_APPROVAL_PASSWORD),
         xai: Boolean(env.XAI_API_KEY),
+        ai_provider: selectedProvider(env),
+        assistant: !providerNeedsKey(env),
         odds: Boolean(env.ODDS_API_KEY),
         weatherCompany: Boolean(env.WEATHER_COMPANY_API_KEY),
         assumedBankroll: Boolean(env.MONEY_DESK_ASSUMED_BANKROLL),
         scanner: "hourly-et",
         min_stake_usd: readStakeFloor(env).min_stake_usd,
+      });
+      return true;
+    }
+    const actor = await authorize(req, env);
+    if (!actor.ok) {
+      send(res, 401, { error: "Unauthorized" });
+      return true;
+    }
+    if (req.method === "GET" && url.pathname === "/api/desk/health") {
+      const file = path.join(deskRoot(env), "latest.json");
+      let finishedAt: string | null = null;
+      if (existsSync(file)) {
+        try {
+          const report = JSON.parse(readFileSync(file, "utf8")) as { finishedAt?: string };
+          finishedAt = report.finishedAt || null;
+        } catch {
+          finishedAt = null;
+        }
+      }
+      const ageMs = finishedAt ? Date.now() - Date.parse(finishedAt) : null;
+      const stale = ageMs == null || !Number.isFinite(ageMs) || ageMs > 70 * 60_000;
+      send(res, 200, {
+        ok: !stale,
+        last_scan_at: finishedAt,
+        age_ms: ageMs != null && Number.isFinite(ageMs) ? ageMs : null,
+        stale,
+        stale_after_ms: 70 * 60_000,
+        scheduler: "in-process setTimeout",
+        hosting: ".replit runs npm run dev. Samuel chooses the host. This process does not deploy or change that.",
       });
       return true;
     }
@@ -101,7 +135,7 @@ export async function handleApi(req: IncomingMessage, res: ServerResponse, env: 
         side: body.side === "NO" ? "NO" : "YES",
         count: Number(body.count),
         price: Number(body.price),
-      }, { env, fetchMarket, fetchBook: fetchOrderbook });
+      }, { env, fetchMarket, fetchBook: fetchOrderbook, includeCash: true });
       send(res, 200, preview);
       return true;
     }
@@ -118,12 +152,17 @@ export async function handleApi(req: IncomingMessage, res: ServerResponse, env: 
         acknowledgedPrice: body.acknowledgedPrice,
         acknowledgedEdge: body.acknowledgedEdge,
         serverEdge: null,
+        intent_id: body.intent_id,
       };
       const result = await placeConfirmedOrder(request, {
         env,
         edgeFor: (ticker, side, price, count) => serverEdgeFor(ticker, side, price, count),
       });
       send(res, result.ok ? 200 : result.status, result);
+      return true;
+    }
+    if (url.pathname.startsWith("/api/desk/alfonzo")) {
+      await handleAlfonzo(req, res, env, () => readBody(req));
       return true;
     }
     send(res, 404, { error: "Unknown desk route" });
@@ -202,7 +241,7 @@ export function start(env: Record<string, string | undefined> = process.env): vo
     void import("vite").then(async ({ createServer: createVite }) => {
       const instance = await createVite({
         root: path.join(process.cwd(), "money-os-desk"),
-        server: { middlewareMode: true, hmr: { server } },
+        server: { middlewareMode: true, hmr: { server }, fs: { allow: [process.cwd()] } },
         appType: "spa",
       });
       vite = instance;

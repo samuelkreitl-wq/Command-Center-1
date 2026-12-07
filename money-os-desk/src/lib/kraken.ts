@@ -3,8 +3,9 @@
  * Pair: XBTUSD / XXBTZUSD. No API key required.
  */
 
-import type { SpotTick } from "./types";
 import type { Bar1m } from "./engine";
+import { fetchPublicJson } from "./public-fetch";
+import type { SpotTick } from "./types";
 
 const REST = typeof window === "undefined"
   ? "https://api.kraken.com/0/public"
@@ -18,15 +19,8 @@ export interface KrakenTickerResult {
   ts: number;
 }
 
-async function getJson(url: string): Promise<unknown> {
-  const res = await fetch(url, {
-    headers: { Accept: "application/json" },
-    signal: AbortSignal.timeout(15000),
-  });
-  if (!res.ok) {
-    throw new Error(`Kraken HTTP ${res.status} ${url}`);
-  }
-  return res.json();
+function getJson(url: string): Promise<unknown> {
+  return fetchPublicJson(url, "Kraken");
 }
 
 /** Last trade price → SpotTick for the desk. */

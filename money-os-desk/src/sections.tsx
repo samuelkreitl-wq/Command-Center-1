@@ -1,5 +1,7 @@
 import { useEffect, useState } from "react";
 import type { FormEvent } from "react";
+import { deskAuthHeaders } from "./lib/desk-auth";
+import { readJson } from "./lib/read-json";
 
 export type OrderDraft = {
   ticker: string;
@@ -42,12 +44,6 @@ type ScanPayload = {
   errors?: string[];
   timestamps?: Record<string, string>;
 };
-
-async function getJson<T>(url: string): Promise<T> {
-  const res = await fetch(url);
-  if (!res.ok) throw new Error(`HTTP ${res.status}`);
-  return res.json() as Promise<T>;
-}
 
 function ageLabel(iso?: string, liveMs = 60_000): "STALE" | "fresh" | "—" {
   if (!iso) return "—";
@@ -101,8 +97,8 @@ export function HourlySection({ onPrepare }: { onPrepare: (draft: OrderDraft) =>
 
   const load = async () => {
     const [latest, log] = await Promise.all([
-      getJson<ScanPayload>("/api/desk/scan/latest"),
-      getJson<{ rows: string[][] }>("/api/desk/scan/history"),
+      readJson<ScanPayload>("/api/desk/scan/latest"),
+      readJson<{ rows: string[][] }>("/api/desk/scan/history"),
     ]);
     setScan(latest);
     setHistory(log.rows || []);
@@ -116,12 +112,12 @@ export function HourlySection({ onPrepare }: { onPrepare: (draft: OrderDraft) =>
     setBusy(true);
     setError("");
     try {
-      const report = await fetch("/api/desk/scan", { method: "POST" }).then(async (res) => {
+      const report = await fetch("/api/desk/scan", { method: "POST", headers: deskAuthHeaders() }).then(async (res) => {
         if (!res.ok) throw new Error(`Scan HTTP ${res.status}`);
         return res.json() as Promise<ScanPayload>;
       });
       setScan(report);
-      const log = await getJson<{ rows: string[][] }>("/api/desk/scan/history");
+      const log = await readJson<{ rows: string[][] }>("/api/desk/scan/history");
       setHistory(log.rows || []);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Scan failed");
@@ -174,7 +170,7 @@ export function HourlySection({ onPrepare }: { onPrepare: (draft: OrderDraft) =>
 export function ArbSection() {
   const [state, setState] = useState<{ needsKey?: boolean; error?: string; rows?: Array<Record<string, unknown>>; scannedAt?: string } | null>(null);
   useEffect(() => {
-    void getJson<typeof state>("/api/desk/arb").then(setState).catch(() => setState({ needsKey: true, error: "Arb lookup failed." }));
+    void readJson<typeof state>("/api/desk/arb").then(setState).catch(() => setState({ needsKey: true, error: "Arb lookup failed." }));
   }, []);
   return (
     <main className="main" data-testid="section-arb">
@@ -205,7 +201,9 @@ export function AssistantSection() {
   const [text, setText] = useState("");
   const [busy, setBusy] = useState(false);
   useEffect(() => {
-    void getJson<{ xai: boolean }>("/api/desk/status").then((status) => setNeedsKey(!status.xai)).catch(() => setNeedsKey(true));
+    void readJson<{ xai: boolean; assistant?: boolean }>("/api/desk/status").then((status) => {
+      setNeedsKey(status.assistant === false || (status.assistant == null && !status.xai));
+    }).catch(() => setNeedsKey(true));
   }, []);
   const send = async (message: string) => {
     const trimmed = message.trim();
@@ -214,7 +212,7 @@ export function AssistantSection() {
     setLog((rows) => [...rows, { role: "you", content: trimmed }]);
     setText("");
     try {
-      const res = await fetch("/api/desk/chat", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ message: trimmed }) });
+      const res = await fetch("/api/desk/chat", { method: "POST", headers: deskAuthHeaders({ "Content-Type": "application/json" }), body: JSON.stringify({ message: trimmed }) });
       const data = await res.json() as { reply?: string; needsKey?: boolean };
       if (data.needsKey) setNeedsKey(true);
       setLog((rows) => [...rows, { role: "desk", content: data.reply || "No reply" }]);
@@ -266,15 +264,15 @@ export function OrdersSection({ draft }: { draft: OrderDraft | null }) {
   }, [draft]);
 
   useEffect(() => {
-    void getJson<{ kalshiKey: boolean; approvalPassword: boolean }>("/api/desk/status").then(setStatus).catch(() => setStatus(null));
-    void getJson<{ orders: Array<Record<string, unknown>> }>("/api/desk/orders/log").then((data) => setLog(data.orders || [])).catch(() => undefined);
+    void readJson<{ kalshiKey: boolean; approvalPassword: boolean }>("/api/desk/status").then(setStatus).catch(() => setStatus(null));
+    void readJson<{ orders: Array<Record<string, unknown>> }>("/api/desk/orders/log").then((data) => setLog(data.orders || [])).catch(() => undefined);
   }, [result]);
 
   const previewTrade = async () => {
     setResult(null);
     const res = await fetch("/api/desk/orders/preview", {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
+      headers: deskAuthHeaders({ "Content-Type": "application/json" }),
       body: JSON.stringify({ ticker, side, count: Number(count), price: Number(price) }),
     });
     const data = await res.json() as Record<string, unknown>;
@@ -287,7 +285,7 @@ export function OrdersSection({ draft }: { draft: OrderDraft | null }) {
     setResult(null);
     const res = await fetch("/api/desk/orders", {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
+      headers: deskAuthHeaders({ "Content-Type": "application/json" }),
       body: JSON.stringify({
         confirm,
         password,
@@ -297,6 +295,7 @@ export function OrdersSection({ draft }: { draft: OrderDraft | null }) {
         price: Number(price),
         acknowledgedPrice: ack ?? Number(price),
         acknowledgedEdge: edge,
+        intent_id: preview?.intent_id,
       }),
     });
     const data = await res.json() as Record<string, unknown>;

@@ -19,7 +19,9 @@ import {
   type SeriesMeta,
 } from "./kalshi-public.js";
 import { fetchJson, mapPool } from "./net.js";
-import { keysConfigured, readShardCash } from "./kalshi-private.js";
+import { isWeatherRecord, isWeatherTicker, weatherBlocked } from "./desk-rules.js";
+import { keysConfigured, readPositions, readShardCash, type OpenPosition } from "./kalshi-private.js";
+import { readStakeFloor } from "./moneybot-settings.js";
 import { runRealityCheck } from "./reality.js";
 import { fairFromBooks, loadOdds, matchEvent, type OddsEvent } from "./sports.js";
 import {
@@ -47,7 +49,10 @@ export type ScanReport = {
   errors: string[];
   failCount: number;
   timestamps: Record<string, string>;
+  quota: { target: 3; eligible_pass_non_weather: number; open_positions_counted: number };
 };
+
+type Sizing = { floorUsd: number; openTickers: Set<string> };
 
 type Get = typeof fetchJson;
 
@@ -60,7 +65,7 @@ const SPORTS_SERIES = ["KXNBAGAME", "KXNFLGAME", "KXNHLGAME", "KXMLBGAME", "KXNC
 
 let inflight: Promise<ScanReport> | null = null;
 
-export function runScan(options: { env?: Record<string, string | undefined>; now?: Date; get?: Get; root?: string } = {}): Promise<ScanReport> {
+export function runScan(options: { env?: Record<string, string | undefined>; now?: Date; get?: Get; root?: string; positions?: OpenPosition[] } = {}): Promise<ScanReport> {
   if (inflight) return inflight;
   inflight = executeScan(options).finally(() => {
     inflight = null;
@@ -68,7 +73,7 @@ export function runScan(options: { env?: Record<string, string | undefined>; now
   return inflight;
 }
 
-async function executeScan(options: { env?: Record<string, string | undefined>; now?: Date; get?: Get; root?: string }): Promise<ScanReport> {
+async function executeScan(options: { env?: Record<string, string | undefined>; now?: Date; get?: Get; root?: string; positions?: OpenPosition[] }): Promise<ScanReport> {
   const env = options.env ?? process.env;
   const now = options.now ?? new Date();
   const get = options.get ?? fetchJson;
@@ -79,6 +84,12 @@ async function executeScan(options: { env?: Record<string, string | undefined>; 
   const bankrollByShard = await loadBankroll(env, errors);
   const assumed = Number(env.MONEY_DESK_ASSUMED_BANKROLL);
   const assumedBankroll = Number.isFinite(assumed) && assumed > 0 ? assumed : null;
+  const positions = await loadOpenPositions(env, errors, options.positions);
+  const sizing: Sizing = {
+    floorUsd: readStakeFloor(env).min_stake_usd,
+    openTickers: new Set(positions.map((row) => row.ticker)),
+  };
+  const blockWeather = weatherBlocked(env);
 
   let series: SeriesMeta[] = [];
   try {
@@ -115,35 +126,37 @@ async function executeScan(options: { env?: Record<string, string | undefined>; 
   for (const market of cryptoMarkets) {
     const spec = CRYPTO_SERIES[seriesOf(market.ticker)];
     if (!spec) continue;
-    const priced = priceCrypto(market, spec, snaps[spec.symbol], byTicker, now, bankrollByShard, assumedBankroll);
+    const priced = priceCrypto(market, spec, snaps[spec.symbol], byTicker, now, bankrollByShard, assumedBankroll, sizing);
     if (priced) modeled.push(priced);
   }
 
-  const weatherSeries = [...(categories.get("Climate and Weather") ?? [])]
-    .filter((row) => /^KXHIGH/i.test(row.ticker))
-    .sort((a, b) => String(b.last_updated_ts).localeCompare(String(a.last_updated_ts)))
-    .slice(0, 12);
-  const weatherMarkets = await loadSeriesMarkets(weatherSeries.map((row) => row.ticker), get, errors);
-  for (const market of weatherMarkets) {
-    const parsed = parseWeatherContract(`${market.rules_primary || ""} ${market.rules_secondary || ""}`, market.ticker);
-    if (!parsed || market.floor_strike == null) continue;
-    const key = `${parsed.city}|${parsed.day}`;
-    if (!weatherCache.has(key)) {
-      weatherCache.set(key, await loadCityForecast(parsed.city, parsed.day, get).catch((error) => {
-        errors.push(`weather ${parsed.city}: ${error instanceof Error ? error.message : "unavailable"}`);
-        return { forecasts: [], weatherCompany: "Weather Company forecast unreachable", timestamps: {} };
-      }));
+  if (!blockWeather) {
+    const weatherSeries = [...(categories.get("Climate and Weather") ?? [])]
+      .filter((row) => /^KXHIGH/i.test(row.ticker))
+      .sort((a, b) => String(b.last_updated_ts).localeCompare(String(a.last_updated_ts)))
+      .slice(0, 12);
+    const weatherMarkets = await loadSeriesMarkets(weatherSeries.map((row) => row.ticker), get, errors);
+    for (const market of weatherMarkets) {
+      const parsed = parseWeatherContract(`${market.rules_primary || ""} ${market.rules_secondary || ""}`, market.ticker);
+      if (!parsed || market.floor_strike == null) continue;
+      const key = `${parsed.city}|${parsed.day}`;
+      if (!weatherCache.has(key)) {
+        weatherCache.set(key, await loadCityForecast(parsed.city, parsed.day, get).catch((error) => {
+          errors.push(`weather ${parsed.city}: ${error instanceof Error ? error.message : "unavailable"}`);
+          return { forecasts: [], weatherCompany: "Weather Company forecast unreachable", timestamps: {} };
+        }));
+      }
+      const city = weatherCache.get(key)!;
+      Object.assign(timestamps, city.timestamps);
+      const priced = priceWeather(market, parsed, city, byTicker, now, bankrollByShard, assumedBankroll, sizing);
+      if (priced) modeled.push(priced);
     }
-    const city = weatherCache.get(key)!;
-    Object.assign(timestamps, city.timestamps);
-    const priced = priceWeather(market, parsed, city, byTicker, now, bankrollByShard, assumedBankroll);
-    if (priced) modeled.push(priced);
   }
 
   if (!odds.missingKey) {
     const sportsMarkets = await loadSeriesMarkets(SPORTS_SERIES, get, errors);
     for (const market of sportsMarkets) {
-      const priced = priceSports(market, odds.events, byTicker, now, bankrollByShard, assumedBankroll);
+      const priced = priceSports(market, odds.events, byTicker, now, bankrollByShard, assumedBankroll, sizing);
       if (priced) modeled.push(priced);
     }
   }
@@ -167,7 +180,7 @@ async function executeScan(options: { env?: Record<string, string | undefined>; 
   for (const [tab, list] of grouped) {
     seenTabs.add(tab);
     list.sort((a, b) => b.score - a.score);
-    const chosen = pickShown(list);
+    const chosen = pickShown(list, blockWeather);
     const fails = list.filter((item) => item.record.verdict === "FAIL").slice(0, 5);
     failCount += list.filter((item) => item.record.verdict === "FAIL").length;
     for (const item of [...fails, ...(chosen.primary ? [chosen.primary] : []), ...chosen.extra]) {
@@ -186,6 +199,7 @@ async function executeScan(options: { env?: Record<string, string | undefined>; 
   }
 
   for (const [tab, rows] of categories) {
+    if (blockWeather && tab === "Climate and Weather") continue;
     if (seenTabs.has(tab)) continue;
     const sample = await sampleCategory(rows, get);
     const record = noModelRecord(tab, sample, now, odds.missingKey && tab === "Sports");
@@ -198,14 +212,14 @@ async function executeScan(options: { env?: Record<string, string | undefined>; 
     });
   }
   if (!categories.size) {
-    for (const tab of ["Crypto", "Climate and Weather", "Commodities", "Financials", "Sports"]) {
+    for (const tab of ["Crypto", "Climate and Weather", "Commodities", "Financials", "Sports"].filter((name) => !(blockWeather && name === "Climate and Weather"))) {
       const record = noModelRecord(tab, null, now, tab === "Sports" && odds.missingKey);
       watch.push(record);
       coverage.push({ tab, status: "series list unavailable", model: "no model" });
     }
   }
 
-  const saved = await refreshSaved(root, now, get, snaps, odds.events, byTicker, bankrollByShard, assumedBankroll, errors);
+  const saved = await refreshSaved(root, now, get, snaps, odds.events, byTicker, bankrollByShard, assumedBankroll, errors, sizing, env);
   for (const record of pass) {
     if (saved.some((row) => row.market.ticker === record.market.ticker && row.side === record.side)) continue;
     writeSaved(root, record, etHourStamp(now));
@@ -221,13 +235,19 @@ async function executeScan(options: { env?: Record<string, string | undefined>; 
     errors,
     failCount,
     timestamps,
+    quota: {
+      target: 3,
+      eligible_pass_non_weather: pass.filter((row) => !isWeatherRecord(row)).length,
+      open_positions_counted: positions.length,
+    },
   };
   writeFileSync(path.join(root, "latest.json"), JSON.stringify(report, null, 2));
   return report;
 }
 
-function pickShown(list: Candidate[]): { primary: Candidate | null; extra: Candidate[] } {
-  const ranked = [...list].sort((a, b) => b.score - a.score);
+function pickShown(list: Candidate[], blockWeather: boolean): { primary: Candidate | null; extra: Candidate[] } {
+  const pool = blockWeather ? list.filter((item) => !isWeatherRecord(item.record)) : list;
+  const ranked = [...pool].sort((a, b) => b.score - a.score);
   let primary: Candidate | null = null;
   for (const item of ranked) {
     if (item.record.verdict === "FAIL") continue;
@@ -272,6 +292,7 @@ function priceCrypto(
   now: Date,
   bankrollByShard: Map<number, number>,
   assumed: number | null,
+  sizing: Sizing,
 ): Candidate | null {
   if (!snap || market.floor_strike == null || !(market.floor_strike > 0)) return null;
   const minutes = market.close_time ? (Date.parse(market.close_time) - now.getTime()) / 60000 : 0;
@@ -299,6 +320,8 @@ function priceCrypto(
     assumed,
     timestamps: Object.fromEntries(fair.spotsUsed.map((spot) => [spot.source, spot.ts])),
     bookSeenTwice: false,
+    floorUsd: sizing.floorUsd,
+    openTickers: sizing.openTickers,
   });
 }
 
@@ -310,6 +333,7 @@ function priceWeather(
   now: Date,
   bankrollByShard: Map<number, number>,
   assumed: number | null,
+  sizing: Sizing,
 ): Candidate | null {
   if (market.floor_strike == null) return null;
   const fair = weatherFairYes(city.forecasts, market.strike_type, market.floor_strike, market.cap_strike);
@@ -337,6 +361,8 @@ function priceWeather(
     bookSeenTwice: false,
     singleSource: sources.size < 2,
     cannotPass: /Weather Company/i.test(market.rules_primary || "") && !city.forecasts.some((item) => /Weather Company/i.test(item.source)),
+    floorUsd: sizing.floorUsd,
+    openTickers: sizing.openTickers,
   });
 }
 
@@ -347,6 +373,7 @@ function priceSports(
   now: Date,
   bankrollByShard: Map<number, number>,
   assumed: number | null,
+  sizing: Sizing,
 ): Candidate | null {
   const text = `${market.yes_sub_title || ""} ${market.title || ""} ${market.rules_primary || ""}`;
   const matched = matchEvent(text, events);
@@ -371,6 +398,8 @@ function priceSports(
     assumed,
     timestamps: { [quote.book]: quote.updated || now.toISOString() },
     bookSeenTwice: false,
+    floorUsd: sizing.floorUsd,
+    openTickers: sizing.openTickers,
   });
 }
 
@@ -394,6 +423,8 @@ function finishCandidate(input: {
   bookSeenTwice: boolean;
   singleSource?: boolean;
   cannotPass?: boolean;
+  floorUsd: number;
+  openTickers: Set<string>;
 }): Candidate | null {
   const meta = input.series.get(seriesOf(input.market.ticker));
   const multiplier = meta?.fee_multiplier && meta.fee_multiplier > 0 ? meta.fee_multiplier : 1;
@@ -408,10 +439,17 @@ function finishCandidate(input: {
   const best = sides[0];
   const shard = input.market.exchange_index ?? meta?.exchange_index ?? null;
   const bankroll = shard != null && input.bankrollByShard.has(shard) ? input.bankrollByShard.get(shard)! : input.assumed;
-  const contracts = bankroll != null ? quarterKellyContracts(best.fair, best.price, bankroll, Math.max(best.depth, 0)) : 0;
-  const sized = contracts > 0 ? contracts : 1;
-  const cents = edgeCents(best.fair, best.price, sized, multiplier);
-  const fee = takerFeeDollars(best.price, sized, multiplier);
+  const wanted = bankroll != null ? quarterKellyContracts(best.fair, best.price, bankroll, Math.max(best.depth, 0)) : 0;
+  let contracts = wanted;
+  if (bankroll != null && best.price < 0.25 && best.price > 0) {
+    const capContracts = Math.floor((0.05 * bankroll) / best.price + 1e-9);
+    contracts = Math.min(contracts, Math.max(0, capContracts));
+  }
+  const underFloor = bankroll != null && contracts * best.price + 1e-9 < input.floorUsd;
+  if (underFloor) contracts = 0;
+  const evalCount = contracts > 0 ? contracts : 1;
+  const cents = edgeCents(best.fair, best.price, evalCount, multiplier);
+  const fee = takerFeeDollars(best.price, evalCount, multiplier);
   const worstClears = input.singleSource ? false : clearsEdgeThreshold(cents, best.price) && best.allClear;
   const spread = marketSpread(input.market);
   const minutes = input.market.close_time ? (Date.parse(input.market.close_time) - input.now.getTime()) / 60000 : null;
@@ -425,7 +463,7 @@ function finishCandidate(input: {
     plannedContracts: Math.max(1, contracts),
     spread,
     bookSeenTwice: input.bookSeenTwice,
-    overlapsOpen: false,
+    overlapsOpen: input.openTickers.has(input.market.ticker),
     variants: input.singleSource ? 1 : input.variants.length,
     worstEdgeCents: cents,
     onlyOneVariantPositive: !best.allClear && best.anyClear,
@@ -439,7 +477,7 @@ function finishCandidate(input: {
     thresholdClears: worstClears && !input.stale,
   });
   let verdict = reality.verdict;
-  if ((input.stale || input.cannotPass) && verdict === "PASS") verdict = "WATCH";
+  if ((input.stale || input.cannotPass || underFloor) && verdict === "PASS") verdict = "WATCH";
   const shown = verdict !== "FAIL";
   const closeEt = input.market.close_time ? formatEt(input.market.close_time) : "";
   const record: DeskRecord = {
@@ -486,7 +524,9 @@ function finishCandidate(input: {
     },
     confidence: input.variants.length >= 4 && !input.stale ? "medium" : "low",
     verdict,
-    watch_trigger: verdict === "WATCH"
+    watch_trigger: underFloor
+      ? `under $${input.floorUsd} floor, not bumped`
+      : verdict === "WATCH"
       ? (input.cannotPass
         ? "Weather Company forecast unreachable. NWS and Open-Meteo are proxies, so this stays WATCH."
         : reality.watch_trigger || "Re-check on a fresh scan")
@@ -598,6 +638,7 @@ async function secondLook(candidates: Candidate[], get: Get, errors: string[]): 
   await mapPool(ranked, 4, async (candidate) => {
     const ticker = candidate.record.market.ticker;
     if (!ticker) return;
+    if ((candidate.record.watch_trigger || "").includes("not bumped")) return;
     try {
       const book = await fetchOrderbook(ticker, get);
       if (!book) return;
@@ -643,6 +684,8 @@ async function refreshSaved(
   bankrollByShard: Map<number, number>,
   assumed: number | null,
   errors: string[],
+  sizing: Sizing,
+  env: Record<string, string | undefined>,
 ): Promise<DeskRecord[]> {
   const kept: DeskRecord[] = [];
   const stamp = etHourStamp(now);
@@ -650,6 +693,11 @@ async function refreshSaved(
     const prior = readSaved(root, filename);
     const ticker = prior?.market.ticker;
     if (!prior || !ticker) continue;
+    if (weatherBlocked(env) && isWeatherTicker(ticker, `${prior.market.settlement_source || ""} ${prior.tab || ""}`)) {
+      prior.archive_note = "weather banned";
+      archiveSaved(root, filename, prior, etDay(now));
+      continue;
+    }
     try {
       const markets = await fetchOpenMarkets(seriesOf(ticker), get, 2);
       const market = markets.find((row) => row.ticker === ticker);
@@ -660,13 +708,13 @@ async function refreshSaved(
       }
       const spec = CRYPTO_SERIES[seriesOf(ticker)];
       const repriced = spec
-        ? priceCrypto(market, spec, snaps[spec.symbol], series, now, bankrollByShard, assumed)
+        ? priceCrypto(market, spec, snaps[spec.symbol], series, now, bankrollByShard, assumed, sizing)
         : parseWeatherContract(market.rules_primary || "", ticker)
           ? null
           : matchEvent(`${market.title} ${market.rules_primary}`, events)
-            ? priceSports(market, events, series, now, bankrollByShard, assumed)
+            ? priceSports(market, events, series, now, bankrollByShard, assumed, sizing)
             : null;
-      const weatherParsed = parseWeatherContract(`${market.rules_primary || ""}`, ticker);
+      const weatherParsed = weatherBlocked(env) ? null : parseWeatherContract(`${market.rules_primary || ""}`, ticker);
       const weather = !spec && weatherParsed
         ? priceWeather(
           market,
@@ -676,6 +724,7 @@ async function refreshSaved(
           now,
           bankrollByShard,
           assumed,
+          sizing,
         )
         : repriced;
       const next = weather;
@@ -707,6 +756,44 @@ async function loadBankroll(env: Record<string, string | undefined>, errors: str
     errors.push(`balance: ${error instanceof Error ? error.message : "unread"}`);
   }
   return map;
+}
+
+async function loadOpenPositions(
+  env: Record<string, string | undefined>,
+  errors: string[],
+  injected?: OpenPosition[],
+): Promise<OpenPosition[]> {
+  if (injected) return injected.filter((row) => row.contracts !== 0);
+  if (!keysConfigured(env)) return [];
+  try {
+    return await readPositions(env);
+  } catch (error) {
+    errors.push(`positions: ${error instanceof Error ? error.message : "unread"}`);
+    return [];
+  }
+}
+
+export async function serverFairFor(
+  ticker: string,
+  side: "YES" | "NO",
+  get: Get = fetchJson,
+): Promise<number | null> {
+  const spec = CRYPTO_SERIES[seriesOf(ticker)];
+  if (!spec) return null;
+  const snaps = await loadAssetSnaps(new Date(), get);
+  const { fetchMarket } = await import("./kalshi-public.js");
+  const market = await fetchMarket(ticker, get);
+  if (!market?.floor_strike || !market.close_time) return null;
+  const minutes = (Date.parse(market.close_time) - Date.now()) / 60000;
+  const fair = cryptoFairYes({
+    snap: snaps[spec.symbol],
+    strike: market.floor_strike,
+    minutesLeft: minutes,
+    kind: spec.kind,
+    nowMs: Date.now(),
+  });
+  if (!fair) return null;
+  return side === "YES" ? fair.fairYes : 1 - fair.range[1];
 }
 
 export async function serverEdgeFor(

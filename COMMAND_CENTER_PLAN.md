@@ -48,7 +48,7 @@ Keep separate: broker accounts, Notion (until a file log exists), music apps, dr
 
 ## Recommendation
 
-Consolidate AlfonzoCore into Command Center. AlfonzoCore is essentially what Command Center started as. Unifying them reduces duplication and keeps one central control plane. The written plan is [docs/alfonzocore-migration-plan.md](./docs/alfonzocore-migration-plan.md). Companion recommendations for other apps are in [docs/consolidation-migration-plan.md](./docs/consolidation-migration-plan.md). The October note to pick one Alfonzo repo later still stands as history. This recommendation does not merge the repositories and does not delete AlfonzoCore.
+AlfonzoCore's control plane now lives in `alfonzo/` inside this repo. AlfonzoCore on GitHub is not deleted. The written record is [docs/alfonzocore-migration-plan.md](./docs/alfonzocore-migration-plan.md). Companion recommendations for other apps are in [docs/consolidation-migration-plan.md](./docs/consolidation-migration-plan.md). The October note not to delete repos still stands.
 
 ## Replit
 

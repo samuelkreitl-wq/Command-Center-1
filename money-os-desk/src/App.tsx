@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { FormEvent } from "react";
+import { CommandCenterSection } from "./CommandCenter";
 import { MoneyBotSection } from "./MoneyBot";
 import { ArbSection, AssistantSection, HourlySection, OrdersSection, type OrderDraft } from "./sections";
 import { buildSnapshot, listJournal, listTradeLog, lockFromLive, placePaper, reviseLockedCall, setCustomReference, settleWindow, tenMinuteTick } from "./lib/desk";
@@ -7,10 +8,11 @@ import { DESK_POLL_MS, pollDeskFeeds } from "./lib/feeds";
 import type { FeedBundle } from "./lib/feeds";
 import { windowId } from "./lib/signal-lock";
 import type { ContractWindow, CoreLock, Direction, PaperTrade, TradeSide } from "./lib/types";
+import { saveDeskToken } from "./lib/desk-auth";
 import { windowNameByEnd } from "./lib/window-name";
 
 type Tab = "desk" | "journal" | "trades";
-type Section = "hourly" | "btc" | "arb" | "assistant" | "moneybot" | "orders";
+type Section = "command" | "hourly" | "btc" | "arb" | "assistant" | "moneybot" | "orders";
 
 const money = (n: number | null | undefined, digits = 2) =>
   typeof n === "number" && Number.isFinite(n)
@@ -70,6 +72,7 @@ function App() {
   const [reviseReason, setReviseReason] = useState("");
   const [reviseError, setReviseError] = useState("");
   const [now, setNow] = useState(Date.now());
+  const [deskToken, setDeskToken] = useState("");
   const refreshInFlight = useRef(false);
   const mounted = useRef(false);
 
@@ -268,14 +271,17 @@ function App() {
           <div className="brand-mark">M</div>
           <div><div className="brand-name">Samuel's Command Center</div><div className="brand-caption">Money desk</div></div>
         </div>
-        <div className="topbar-right">
+        <form className="topbar-right" onSubmit={(event) => { event.preventDefault(); saveDeskToken(deskToken); setDeskToken(""); }}>
+          <input aria-label="Desk token" className="input" type="password" autoComplete="off" placeholder="Desk token" value={deskToken} onChange={(event) => setDeskToken(event.target.value)} />
+          <button className="button-secondary" type="submit">Save token</button>
           <div className="feed-status" data-testid="feed-status"><i className={`status-dot ${feedFresh ? "" : "offline"}`} /> <span>{feedLabel}</span><span>· 15M</span></div>
-          <button className="refresh-button" onClick={() => void refresh(true)} disabled={refreshing}>
+          <button className="refresh-button" type="button" onClick={() => void refresh(true)} disabled={refreshing}>
             <span className={`refresh-icon ${refreshing ? "refreshing" : ""}`}>↻</span>{refreshing ? "Updating" : "Refresh"}
           </button>
-        </div>
+        </form>
       </header>
       <nav className="section-nav" aria-label="Command center">
+        <button className={section === "command" ? "active" : ""} onClick={() => setSection("command")}>Command</button>
         <button className={section === "hourly" ? "active" : ""} onClick={() => setSection("hourly")}>Hourly picks</button>
         <button className={section === "btc" ? "active" : ""} onClick={() => setSection("btc")}>BTC 15</button>
         <button className={section === "arb" ? "active" : ""} onClick={() => setSection("arb")}>Sports arb</button>
@@ -283,6 +289,7 @@ function App() {
         <button className={section === "moneybot" ? "active" : ""} onClick={() => setSection("moneybot")}>Money Bot</button>
         <button className={section === "orders" ? "active" : ""} onClick={() => setSection("orders")}>Place bet</button>
       </nav>
+      {section === "command" && <CommandCenterSection />}
       {section === "hourly" && <HourlySection onPrepare={prepare} />}
       {section === "arb" && <ArbSection />}
       {section === "assistant" && <AssistantSection />}

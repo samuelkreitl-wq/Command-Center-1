@@ -1,4 +1,5 @@
 import type { IncomingMessage, ServerResponse } from "node:http";
+import { authorize } from "./auth.js";
 import { listDryRuns, readHourly, recordDryRun, suggestMarket, type LiveProbe } from "./moneybot-picks.js";
 import {
   isAllowedStakeFloor,
@@ -64,6 +65,11 @@ export async function handleMoneybot(
 ): Promise<boolean> {
   const url = new URL(req.url || "/", "http://localhost");
   if (!url.pathname.startsWith("/api/moneybot")) return false;
+  const actor = await authorize(req, env);
+  if (!actor.ok) {
+    send(res, 401, { error: "Unauthorized" });
+    return true;
+  }
   try {
     if (url.pathname === "/api/moneybot/floor") {
       if (req.method === "GET") {
@@ -76,7 +82,7 @@ export async function handleMoneybot(
           send(res, 400, { error: "min_stake_usd must be one of 1, 5, 10, 15, 20, 25" });
           return true;
         }
-        send(res, 200, stakeFloorPayload(writeStakeFloor(env, body.min_stake_usd)));
+        send(res, 200, stakeFloorPayload(writeStakeFloor(env, body.min_stake_usd, new Date(), undefined, actor.actor)));
         return true;
       }
       send(res, 405, { error: "Method not allowed" });

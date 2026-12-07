@@ -1,4 +1,4 @@
-const ALLOWED_HOSTS = new Set([
+const BASE_HOSTS = [
   "api.elections.kalshi.com",
   "api.kraken.com",
   "api.exchange.coinbase.com",
@@ -7,18 +7,44 @@ const ALLOWED_HOSTS = new Set([
   "geocoding-api.open-meteo.com",
   "api.weather.com",
   "api.the-odds-api.com",
-  "api.x.ai",
-]);
+];
 
-export function assertAllowedUrl(url: string): URL {
+const PROVIDER_HOSTS: Record<string, string> = {
+  xai: "api.x.ai",
+  openai: "api.openai.com",
+  anthropic: "api.anthropic.com",
+  gemini: "generativelanguage.googleapis.com",
+};
+
+/** Model hosts are added only for the selected AI_PROVIDER. The default provider is xai. */
+export function allowedHosts(env: Record<string, string | undefined> = process.env): Set<string> {
+  const hosts = new Set(BASE_HOSTS);
+  const provider = (env.AI_PROVIDER || "xai").trim().toLowerCase();
+  const named = PROVIDER_HOSTS[provider];
+  if (named) hosts.add(named);
+  if (provider === "local" && env.AI_BASE_URL) {
+    try {
+      hosts.add(new URL(env.AI_BASE_URL).hostname);
+    } catch {
+      /* an unusable local URL is rejected by assertAllowedUrl */
+    }
+  }
+  return hosts;
+}
+
+export function assertAllowedUrl(url: string, env: Record<string, string | undefined> = process.env): URL {
   const parsed = new URL(url);
-  if (parsed.protocol !== "https:") throw new Error("Only https data sources are fetched");
-  if (!ALLOWED_HOSTS.has(parsed.hostname)) throw new Error(`Host is not a desk data source: ${parsed.hostname}`);
+  const local = parsed.hostname === "127.0.0.1" || parsed.hostname === "localhost";
+  const provider = (env.AI_PROVIDER || "").trim().toLowerCase();
+  if (parsed.protocol !== "https:" && !(parsed.protocol === "http:" && local && provider === "local")) {
+    throw new Error("Only https data sources are fetched");
+  }
+  if (!allowedHosts(env).has(parsed.hostname)) throw new Error(`Host is not a desk data source: ${parsed.hostname}`);
   return parsed;
 }
 
-export async function fetchJson(url: string, init?: RequestInit): Promise<unknown> {
-  assertAllowedUrl(url);
+export async function fetchJson(url: string, init?: RequestInit, env: Record<string, string | undefined> = process.env): Promise<unknown> {
+  assertAllowedUrl(url, env);
   const res = await fetch(url, {
     ...init,
     headers: {
