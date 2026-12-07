@@ -157,7 +157,7 @@ export async function handleApi(req: IncomingMessage, res: ServerResponse, env: 
       };
       const result = await placeConfirmedOrder(request, {
         env,
-        edgeFor: (ticker, side, price, count) => serverEdgeFor(ticker, side, price, count),
+        edgeFor: (ticker, side, price, count) => serverEdgeFor(ticker, side, price, count, undefined, env),
       });
       send(res, result.ok ? 200 : result.status, result);
       return true;

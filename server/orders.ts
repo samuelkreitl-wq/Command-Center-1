@@ -160,7 +160,7 @@ export async function placeConfirmedOrder(input: OrderRequest, deps: OrderDeps):
   try {
     fair = deps.fairFor
       ? await deps.fairFor(ticker, side, price)
-      : await serverFairFor(ticker, side);
+      : await serverFairFor(ticker, side, undefined, deps.env);
   } catch {
     fair = null;
   }
