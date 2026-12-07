@@ -2,7 +2,7 @@ import { existsSync, mkdirSync, readFileSync, renameSync, statSync, writeFileSyn
 import path from "node:path";
 
 export const ALLOWED_STAKE_FLOORS = [1, 5, 10, 15, 20, 25] as const;
-export const DEFAULT_STAKE_FLOOR = 5;
+export const DEFAULT_STAKE_FLOOR = 1;
 export const STAKE_FLOOR_NOTE = "Strict no-bumping — picks below this floor are skipped";
 export const SHARED_SETTINGS_DIR = "/home/box/shared/money-desk/config";
 export const SHARED_SETTINGS_PATH = "/home/box/shared/money-desk/config/runtime_settings.json";

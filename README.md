@@ -40,7 +40,7 @@ A template with empty values is in [`.env.example`](./.env.example). The real `.
 
 ## Money Bot
 
-The Money Bot section shows live status, recent dry-run activity, and the one-tap Quarter-Kelly stake floor (`$1`, `$5`, `$10`, `$15`, `$20`, `$25`, default `$5`). Picks under that floor are skipped. The stake is not raised to the floor.
+The Money Bot section shows live status, recent dry-run activity, and the one-tap Quarter-Kelly stake floor (`$1`, `$5`, `$10`, `$15`, `$20`, `$25`, default `$1`). Picks under that floor are skipped. The stake is not raised to the floor.
 
 Hourly forecast picks and the any-market selector read the latest scan file. A missing scan shows a labeled sample, not a live forecast. Kalshi placement from this section records a dry run and does not send an order. Polymarket auto-execution is parked: those markets stay on screen with price, spread, edge, warnings, and a link, badged **Manual Review Only — Auto-Execution Parked**. Scanning uses public keyless endpoints only. No Polymarket API key is required or requested. A pick with a missing or empty `clob_token_ids` list stays on screen as scan-only. Samuel places Polymarket trades himself. The server rejects Polymarket auto-placement.
 

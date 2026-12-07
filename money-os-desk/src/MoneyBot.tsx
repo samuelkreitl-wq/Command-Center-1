@@ -256,7 +256,7 @@ export function MoneyBotSection() {
             <div className="floor-value" data-testid="stake-floor-value">{loading || active == null ? "—" : money(active)}</div>
             <p className="floor-note">{floor?.note || FLOOR_NOTE}</p>
             <p className="floor-meta">{hourly?.sample ? hourly.label : hourly?.scanned_at ? `Latest scan ${when(hourly.scanned_at)}` : loading ? "Reading the scan" : "No scan timestamp"}</p>
-            {floor?.source === "default" && !loading && <p className="floor-meta">Default $5 until a floor is saved.</p>}
+            {floor?.source === "default" && !loading && <p className="floor-meta">Default $1 until a floor is saved.</p>}
             {floor?.source === "env" && <p className="floor-meta">MONEYBOT_MIN_STAKE_USD is the active floor.</p>}
             {floor?.updated_at && <p className="floor-meta">Updated {when(floor.updated_at)}</p>}
           </div>
