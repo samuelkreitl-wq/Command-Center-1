@@ -1,0 +1,2 @@
+- [Local Command Center goal](local-command-center.md) — one extensible local hub, local AI agent, and optional external providers.
+- [Early-warning data sources](early-warning-sources.md) — which free crypto APIs work/are blocked from Replit; backtest history limits.

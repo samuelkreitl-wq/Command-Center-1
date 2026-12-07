@@ -39,31 +39,16 @@ export async function signedKalshi(
 }
 
 export async function readShardCash(env: Record<string, string | undefined>): Promise<ShardCash[]> {
-  const { status, body } = await signedKalshi(env, "GET", "/portfolio/balance");
-  if (status >= 400) {
-    const message = typeof body === "object" && body && "message" in body ? String((body as { message?: unknown }).message) : `HTTP ${status}`;
-    throw new Error(message);
-  }
-  const payload = (body ?? {}) as {
-    balance?: number;
-    balance_dollars?: string;
-    balance_breakdown?: Array<{ exchange_index?: number; balance?: number; balance_dollars?: string }>;
-  };
-  const rows = payload.balance_breakdown;
-  if (Array.isArray(rows) && rows.length) {
-    return rows.map((row) => ({
-      index: Number(row.exchange_index ?? 0),
-      dollars: dollarsOf(row.balance_dollars, row.balance),
-      label: FALLBACK_LABELS[Number(row.exchange_index ?? 0)] || `shard ${row.exchange_index}`,
-    }));
-  }
-  return [{ index: 0, dollars: dollarsOf(payload.balance_dollars, payload.balance), label: FALLBACK_LABELS[0] }];
-}
-
-function dollarsOf(dollars: string | undefined, cents: number | undefined): number | null {
-  if (dollars != null && dollars !== "" && Number.isFinite(Number(dollars))) return Number(dollars);
-  if (typeof cents === "number" && Number.isFinite(cents)) return cents / 100;
-  return null;
+  return Promise.all(Object.keys(FALLBACK_LABELS).map(async (key) => {
+    const index = Number(key);
+    const { status, body } = await signedKalshi(env, "GET", `/portfolio/balance?exchange_index=${index}&subaccount=0`);
+    if (status < 200 || status >= 300) return { index, dollars: null, label: shardLabel(index) };
+    const payload = (body ?? {}) as { balance?: number; balance_dollars?: string };
+    const dollars = payload.balance_dollars?.trim()
+      ? Number(payload.balance_dollars)
+      : typeof payload.balance === "number" ? payload.balance / 100 : NaN;
+    return { index, dollars: Number.isFinite(dollars) && dollars >= 0 ? dollars : null, label: shardLabel(index) };
+  }));
 }
 
 export function shardLabel(index: number): string {

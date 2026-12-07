@@ -1,4 +1,4 @@
-import { edgeCents, clearsEdgeThreshold, quarterKellyContracts, takerFeeDollars } from "../money-os-desk/src/lib/pricing.js";
+import { edgeCents, clearsEdgeThreshold, kellyFraction, takerFeeDollars } from "../money-os-desk/src/lib/pricing.js";
 import { formatEt } from "../money-os-desk/src/lib/window-name.js";
 import {
   CRYPTO_SERIES,
@@ -21,7 +21,6 @@ import {
 import { fetchJson, mapPool } from "./net.js";
 import { isWeatherRecord, isWeatherTicker, weatherBlocked } from "./desk-rules.js";
 import { keysConfigured, readPositions, readShardCash, type OpenPosition } from "./kalshi-private.js";
-import { readStakeFloor } from "./moneybot-settings.js";
 import { forecastCoverage, forecastFairYes, loadForecasts, type Forecasts } from "./crypto-fair.js";
 import type { ForecastRecord } from "./forecaster.js";
 import { runRealityCheck } from "./reality.js";
@@ -54,7 +53,7 @@ export type ScanReport = {
   quota: { target: 3; eligible_pass_non_weather: number; open_positions_counted: number };
 };
 
-type Sizing = { floorUsd: number; openTickers: Set<string> };
+type Sizing = { openTickers: Set<string> };
 
 type Get = typeof fetchJson;
 
@@ -84,11 +83,8 @@ async function executeScan(options: { env?: Record<string, string | undefined>; 
   const errors: string[] = [];
   const timestamps: Record<string, string> = { scan: now.toISOString() };
   const bankrollByShard = await loadBankroll(env, errors);
-  const assumed = Number(env.MONEY_DESK_ASSUMED_BANKROLL);
-  const assumedBankroll = Number.isFinite(assumed) && assumed > 0 ? assumed : null;
   const positions = await loadOpenPositions(env, errors, options.positions);
   const sizing: Sizing = {
-    floorUsd: readStakeFloor(env).min_stake_usd,
     openTickers: new Set(positions.map((row) => row.ticker)),
   };
   const blockWeather = weatherBlocked(env);
@@ -141,7 +137,7 @@ async function executeScan(options: { env?: Record<string, string | undefined>; 
         continue;
       }
     }
-    const priced = priceCrypto(market, spec, snaps[spec.symbol], byTicker, now, bankrollByShard, assumedBankroll, sizing, forecasts[spec.symbol]);
+    const priced = priceCrypto(market, spec, snaps[spec.symbol], byTicker, now, bankrollByShard, sizing, forecasts[spec.symbol]);
     if (priced) modeled.push(priced);
   }
   if (unpriced.no_forecast) errors.push(`hourly crypto: ${unpriced.no_forecast} market(s) not priced because no current forecast was available`);
@@ -165,7 +161,7 @@ async function executeScan(options: { env?: Record<string, string | undefined>; 
       }
       const city = weatherCache.get(key)!;
       Object.assign(timestamps, city.timestamps);
-      const priced = priceWeather(market, parsed, city, byTicker, now, bankrollByShard, assumedBankroll, sizing);
+      const priced = priceWeather(market, parsed, city, byTicker, now, bankrollByShard, sizing);
       if (priced) modeled.push(priced);
     }
   }
@@ -173,7 +169,7 @@ async function executeScan(options: { env?: Record<string, string | undefined>; 
   if (!odds.missingKey) {
     const sportsMarkets = await loadSeriesMarkets(SPORTS_SERIES, get, errors);
     for (const market of sportsMarkets) {
-      const priced = priceSports(market, odds.events, byTicker, now, bankrollByShard, assumedBankroll, sizing);
+      const priced = priceSports(market, odds.events, byTicker, now, bankrollByShard, sizing);
       if (priced) modeled.push(priced);
     }
   }
@@ -236,7 +232,7 @@ async function executeScan(options: { env?: Record<string, string | undefined>; 
     }
   }
 
-  const saved = await refreshSaved(root, now, get, snaps, odds.events, byTicker, bankrollByShard, assumedBankroll, errors, sizing, env, forecasts);
+  const saved = await refreshSaved(root, now, get, snaps, odds.events, byTicker, bankrollByShard, errors, sizing, env, forecasts);
   for (const record of pass) {
     if (saved.some((row) => row.market.ticker === record.market.ticker && row.side === record.side)) continue;
     writeSaved(root, record, etHourStamp(now));
@@ -308,7 +304,6 @@ function priceCrypto(
   series: Map<string, SeriesMeta>,
   now: Date,
   bankrollByShard: Map<number, number>,
-  assumed: number | null,
   sizing: Sizing,
   forecast?: ForecastRecord,
 ): Candidate | null {
@@ -338,10 +333,9 @@ function priceCrypto(
     rulesMatch: /CF Benchmarks|BRTI|RTI/i.test(market.rules_primary || ""),
     loss: `${spec.symbol} settles on the official average, not this spot proxy, and can gap through ${market.floor_strike}.`,
     bankrollByShard,
-    assumed,
     timestamps: { ...Object.fromEntries(fair.spotsUsed.map((spot) => [spot.source, spot.ts])), ...(spec.kind === "hourly" && forecast ? { forecaster: forecast.created_at_et } : {}) },
     bookSeenTwice: false,
-    floorUsd: sizing.floorUsd,
+    cannotPass: spec.kind === "hourly",
     openTickers: sizing.openTickers,
   });
 }
@@ -353,7 +347,6 @@ function priceWeather(
   series: Map<string, SeriesMeta>,
   now: Date,
   bankrollByShard: Map<number, number>,
-  assumed: number | null,
   sizing: Sizing,
 ): Candidate | null {
   if (market.floor_strike == null) return null;
@@ -377,12 +370,10 @@ function priceWeather(
     rulesMatch: /temperature/i.test(market.rules_primary || ""),
     loss: `A sea breeze, a late front, or the settlement station (${parsed.city}) can miss the blended forecast.`,
     bankrollByShard,
-    assumed,
     timestamps: Object.fromEntries(city.forecasts.map((item) => [item.source, item.issuedAt])),
     bookSeenTwice: false,
     singleSource: sources.size < 2,
     cannotPass: /Weather Company/i.test(market.rules_primary || "") && !city.forecasts.some((item) => /Weather Company/i.test(item.source)),
-    floorUsd: sizing.floorUsd,
     openTickers: sizing.openTickers,
   });
 }
@@ -393,7 +384,6 @@ function priceSports(
   series: Map<string, SeriesMeta>,
   now: Date,
   bankrollByShard: Map<number, number>,
-  assumed: number | null,
   sizing: Sizing,
 ): Candidate | null {
   const text = `${market.yes_sub_title || ""} ${market.title || ""} ${market.rules_primary || ""}`;
@@ -416,10 +406,8 @@ function priceSports(
     rulesMatch: /wins/i.test(market.rules_primary || ""),
     loss: "A lineup change, overtime rule, or postponed game can void one leg and not the other.",
     bankrollByShard,
-    assumed,
     timestamps: { [quote.book]: quote.updated || now.toISOString() },
     bookSeenTwice: false,
-    floorUsd: sizing.floorUsd,
     openTickers: sizing.openTickers,
   });
 }
@@ -439,12 +427,10 @@ function finishCandidate(input: {
   rulesMatch: boolean;
   loss: string;
   bankrollByShard: Map<number, number>;
-  assumed: number | null;
   timestamps: Record<string, string>;
   bookSeenTwice: boolean;
   singleSource?: boolean;
   cannotPass?: boolean;
-  floorUsd: number;
   openTickers: Set<string>;
 }): Candidate | null {
   const meta = input.series.get(seriesOf(input.market.ticker));
@@ -458,16 +444,20 @@ function finishCandidate(input: {
   if (!sides.length) return null;
   sides.sort((a, b) => b.cents - a.cents);
   const best = sides[0];
-  const shard = input.market.exchange_index ?? meta?.exchange_index ?? null;
-  const bankroll = shard != null && input.bankrollByShard.has(shard) ? input.bankrollByShard.get(shard)! : input.assumed;
-  const wanted = bankroll != null ? quarterKellyContracts(best.fair, best.price, bankroll, Math.max(best.depth, 0)) : 0;
-  let contracts = wanted;
-  if (bankroll != null && best.price < 0.25 && best.price > 0) {
-    const capContracts = Math.floor((0.05 * bankroll) / best.price + 1e-9);
-    contracts = Math.min(contracts, Math.max(0, capContracts));
+  const shard = input.market.exchange_index ?? null;
+  const bankroll = shard == null ? undefined : input.bankrollByShard.get(shard);
+  const budget = bankroll == null ? 0 : bankroll * Math.min(
+    0.25 * kellyFraction(best.fair, best.price), best.price < 0.25 ? 0.05 : 1,
+  );
+  let lower = 0;
+  let upper = Math.min(Math.floor(best.depth), Math.floor(budget / best.price));
+  while (lower < upper) {
+    const count = Math.ceil((lower + upper) / 2);
+    const cost = count * best.price + takerFeeDollars(best.price, count, multiplier);
+    if (cost <= budget) lower = count;
+    else upper = count - 1;
   }
-  const underFloor = bankroll != null && contracts * best.price + 1e-9 < input.floorUsd;
-  if (underFloor) contracts = 0;
+  const contracts = lower;
   const evalCount = contracts > 0 ? contracts : 1;
   const cents = edgeCents(best.fair, best.price, evalCount, multiplier);
   const fee = takerFeeDollars(best.price, evalCount, multiplier);
@@ -498,8 +488,8 @@ function finishCandidate(input: {
     thresholdClears: worstClears && !input.stale,
   });
   let verdict = reality.verdict;
-  const unsizable = bankroll != null && contracts === 0 && !underFloor;
-  if ((input.stale || input.cannotPass || underFloor || unsizable) && verdict === "PASS") verdict = "WATCH";
+  const unsizable = contracts === 0;
+  if ((input.stale || input.cannotPass || unsizable) && verdict === "PASS") verdict = "WATCH";
   const shown = verdict !== "FAIL";
   const closeEt = input.market.close_time ? formatEt(input.market.close_time) : "";
   const record: DeskRecord = {
@@ -536,23 +526,19 @@ function finishCandidate(input: {
       cost_dollars: round2(contracts * best.price + (contracts ? takerFeeDollars(best.price, contracts, multiplier) : 0)),
       max_loss_dollars: round2(contracts * best.price + (contracts ? takerFeeDollars(best.price, contracts, multiplier) : 0)),
       max_profit_dollars: round2(contracts * (1 - best.price)),
-      method: bankroll == null
-        ? "quarter Kelly fraction only; shard cash unread and MONEY_DESK_ASSUMED_BANKROLL unset"
-        : cashKnown
-          ? "quarter Kelly of cash on this shard"
-          : "quarter Kelly of MONEY_DESK_ASSUMED_BANKROLL (not the live shard balance)",
-      cash_needed_on_shard: shard == null ? {} : { [String(shard)]: round2(contracts * best.price) },
+      method: cashKnown ? "fee-inclusive quarter Kelly of live bucket cash" : "live bucket cash unavailable",
+      cash_needed_on_shard: shard == null ? {} : { [String(shard)]: round2(contracts * best.price + (contracts ? takerFeeDollars(best.price, contracts, multiplier) : 0)) },
       transfer_needed: cashKnown ? undefined : "Shard cash was not read. No transfer is sent.",
     },
     confidence: input.variants.length >= 4 && !input.stale ? "medium" : "low",
     verdict,
-    watch_trigger: underFloor
-      ? `under $${input.floorUsd} floor, not bumped`
+    watch_trigger: !cashKnown && verdict === "WATCH"
+      ? "Live cash for the market bucket is unavailable"
       : unsizable && verdict === "WATCH"
       ? `sizes to 0 contracts (quarter-Kelly or ${best.depth} contracts of depth at the ask), nothing to place`
       : verdict === "WATCH"
       ? (input.cannotPass
-        ? "Weather Company forecast unreachable. NWS and Open-Meteo are proxies, so this stays WATCH."
+        ? (input.model === "crypto forecast" ? "Hourly forecaster is report-only pending validation." : "Model cannot produce an actionable pick.")
         : reality.watch_trigger || "Re-check on a fresh scan")
       : undefined,
     reasons: [
@@ -646,7 +632,7 @@ function noModelRecord(tab: string, market: RawMarket | null, now: Date, sportsN
     expires_at: market?.close_time || new Date(now.getTime() + 60 * 60_000).toISOString(),
     summary: [
       `${tab}: no model, so this is not a suggested bet.`,
-      market ? `Sample market ${market.ticker} at ${price || "—"}.` : "No open sample market was returned.",
+      market ? `Example open market ${market.ticker} at ${price || "—"} (real Kalshi listing, not priced by a model).` : "No open market was returned for this tab.",
       `${trigger}. WATCH.`,
     ],
     approval: "none",
@@ -708,7 +694,6 @@ async function refreshSaved(
   events: OddsEvent[],
   series: Map<string, SeriesMeta>,
   bankrollByShard: Map<number, number>,
-  assumed: number | null,
   errors: string[],
   sizing: Sizing,
   env: Record<string, string | undefined>,
@@ -735,11 +720,11 @@ async function refreshSaved(
       }
       const spec = CRYPTO_SERIES[seriesOf(ticker)];
       const repriced = spec
-        ? priceCrypto(market, spec, snaps[spec.symbol], series, now, bankrollByShard, assumed, sizing, forecasts[spec.symbol])
+        ? priceCrypto(market, spec, snaps[spec.symbol], series, now, bankrollByShard, sizing, forecasts[spec.symbol])
         : parseWeatherContract(market.rules_primary || "", ticker)
           ? null
           : matchEvent(`${market.title} ${market.rules_primary}`, events)
-            ? priceSports(market, events, series, now, bankrollByShard, assumed, sizing)
+            ? priceSports(market, events, series, now, bankrollByShard, sizing)
             : null;
       const weatherParsed = weatherBlocked(env) ? null : parseWeatherContract(`${market.rules_primary || ""}`, ticker);
       const weather = !spec && weatherParsed
@@ -750,8 +735,7 @@ async function refreshSaved(
           series,
           now,
           bankrollByShard,
-          assumed,
-          sizing,
+                sizing,
         )
         : repriced;
       const next = weather;
@@ -811,20 +795,14 @@ async function serverFair(
   env: Record<string, string | undefined>,
 ): Promise<number | null> {
   const spec = CRYPTO_SERIES[seriesOf(ticker)];
-  if (!spec) return null;
+  if (!spec || spec.kind === "hourly") return null;
   const nowMs = Date.now();
   const snaps = await loadAssetSnaps(new Date(nowMs), get);
   const { fetchMarket } = await import("./kalshi-public.js");
   const market = await fetchMarket(ticker, get);
   if (!market?.floor_strike || !market.close_time) return null;
   const minutes = (Date.parse(market.close_time) - nowMs) / 60000;
-  let fair: ReturnType<typeof cryptoFairYes> = null;
-  if (spec.kind === "hourly") {
-    const forecast = (await loadForecasts(env, (url) => get(url), nowMs).catch(() => ({} as Forecasts)))[spec.symbol];
-    fair = forecast ? forecastFairYes({ forecast, snap: snaps[spec.symbol], strike: market.floor_strike, closeTime: market.close_time, nowMs }) : null;
-  } else {
-    fair = cryptoFairYes({ snap: snaps[spec.symbol], strike: market.floor_strike, minutesLeft: minutes, kind: spec.kind, nowMs });
-  }
+  const fair = cryptoFairYes({ snap: snaps[spec.symbol], strike: market.floor_strike, minutesLeft: minutes, kind: spec.kind, nowMs });
   if (!fair) return null;
   return side === "YES" ? fair.fairYes : 1 - fair.range[1];
 }

@@ -1,15 +1,11 @@
 import { useEffect, useState } from "react";
 import type { FormEvent } from "react";
-import {
-  ALLOWED_STAKE_FLOORS,
-  CLOB_TOKEN_WARNING,
-  DEFAULT_STAKE_FLOOR,
-  POLYMARKET_BADGE,
-  POLYMARKET_KEYLESS_NOTE,
-  STAKE_FLOOR_NOTE,
-} from "./lib/moneybot-rules";
-import { deskAuthHeaders } from "./lib/desk-auth";
-import { readJson } from "./lib/read-json";
+
+const STAKE_FLOORS = [1, 5, 10, 15, 20, 25] as const;
+const FLOOR_NOTE = "Strict no-bumping — picks below this floor are skipped";
+const POLYMARKET_BADGE = "Manual Review Only — Auto-Execution Parked";
+const POLYMARKET_KEYLESS_NOTE = "Polymarket scanning uses public keyless endpoints only. No API key is required or requested. Auto-execution stays parked.";
+const CLOB_TOKEN_WARNING = "No CLOB token id on this pick. Shown as scan-only. Nothing is sent.";
 
 type FloorPayload = {
   min_stake_usd: number;
@@ -49,7 +45,7 @@ type Pick = {
 type CatalogRow = { id: string; title: string; ticker: string | null; venue: string | null; manual_only?: boolean };
 
 type HourlyPayload = {
-  source: "live" | "sample";
+  source: "live" | "unavailable" | "sample";
   sample: boolean;
   label: string | null;
   scanned_at: string | null;
@@ -78,6 +74,13 @@ type SuggestPayload = {
   label?: string | null;
   sample?: boolean;
 };
+
+async function readJson<T>(url: string): Promise<T> {
+  const res = await fetch(url);
+  const data = await res.json().catch(() => ({})) as T & { error?: string };
+  if (!res.ok) throw new Error(data.error || `HTTP ${res.status}`);
+  return data;
+}
 
 function sourceLabel(source: FloorPayload["source"] | undefined): string {
   if (source === "env") return "Environment override";
@@ -152,7 +155,7 @@ export function MoneyBotSection() {
     try {
       const res = await fetch("/api/moneybot/floor", {
         method: "POST",
-        headers: deskAuthHeaders({ "Content-Type": "application/json" }),
+        headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ min_stake_usd: value }),
       });
       const data = await res.json() as FloorPayload & { error?: string };
@@ -180,7 +183,7 @@ export function MoneyBotSection() {
     try {
       const res = await fetch("/api/moneybot/dry-run-order", {
         method: "POST",
-        headers: deskAuthHeaders({ "Content-Type": "application/json" }),
+        headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ id }),
       });
       const data = await res.json() as { confirmation?: string; error?: string; live?: boolean };
@@ -246,14 +249,14 @@ export function MoneyBotSection() {
               <div className="panel-title" id="moneybot-live-heading">Live Status</div>
               <div className="panel-kicker">{loading ? "Reading" : sourceLabel(floor?.source)}</div>
             </div>
-            <span className="window-badge">{hourly?.sample ? "SAMPLE" : hourly ? "LIVE" : "—"}</span>
+            <span className="window-badge">{!hourly ? "—" : hourly.source === "live" ? "SCAN FILE" : "NO SCAN"}</span>
           </div>
           <div className="floor-summary">
             <div className="subtle-label">Quarter-Kelly stake floor</div>
             <div className="floor-value" data-testid="stake-floor-value">{loading || active == null ? "—" : money(active)}</div>
-            <p className="floor-note">{floor?.note || STAKE_FLOOR_NOTE}</p>
-            <p className="floor-meta">{hourly?.sample ? hourly.label : hourly?.scanned_at ? `Latest scan ${when(hourly.scanned_at)}` : loading ? "Reading the scan" : "No scan timestamp"}</p>
-            {floor?.source === "default" && !loading && <p className="floor-meta">{`Default $${DEFAULT_STAKE_FLOOR} until a floor is saved.`}</p>}
+            <p className="floor-note">{floor?.note || FLOOR_NOTE}</p>
+            <p className="floor-meta">{hourly && hourly.source !== "live" ? hourly.label : hourly?.scanned_at ? `Latest scan ${when(hourly.scanned_at)}` : loading ? "Reading the scan" : "No scan timestamp"}</p>
+            {floor?.source === "default" && !loading && <p className="floor-meta">Default $5 until a floor is saved.</p>}
             {floor?.source === "env" && <p className="floor-meta">MONEYBOT_MIN_STAKE_USD is the active floor.</p>}
             {floor?.updated_at && <p className="floor-meta">Updated {when(floor.updated_at)}</p>}
           </div>
@@ -287,7 +290,7 @@ export function MoneyBotSection() {
             </div>
           </div>
           <div className="floor-pills" role="group" aria-label="Quarter-Kelly stake floor" aria-busy={saving != null}>
-            {ALLOWED_STAKE_FLOORS.map((value) => (
+            {STAKE_FLOORS.map((value) => (
               <button
                 key={value}
                 type="button"
@@ -311,15 +314,15 @@ export function MoneyBotSection() {
         <div className="panel-head">
           <div>
             <div className="panel-title" id="hourly-picks-heading">Hourly Forecast Suggested Picks</div>
-            <div className="panel-kicker">{hourly?.sample ? "Sample fallback" : "Latest scan"}</div>
+            <div className="panel-kicker">{hourly && hourly.source !== "live" ? "No scan available" : "Latest scan"}</div>
           </div>
           <span className="parked-badge" data-testid="polymarket-parked">{POLYMARKET_BADGE}</span>
         </div>
         <p className="keyless-note" data-testid="polymarket-keyless">{hourly?.polymarket_keyless_note || POLYMARKET_KEYLESS_NOTE}</p>
-        {hourly?.sample && <div className="sample-banner" role="note" data-testid="sample-banner">{hourly.label}</div>}
+        {hourly && hourly.source !== "live" && <div className="sample-banner" role="note" data-testid="no-scan-banner">{hourly.label}</div>}
         <div className="pick-grid">
           {loading && <div className="placeholder">Reading the hourly forecast.</div>}
-          {!loading && (hourly?.picks.length || 0) === 0 && <div className="placeholder">No suggested picks in the latest scan.</div>}
+          {!loading && hourly?.source === "live" && hourly.picks.length === 0 && <div className="placeholder">No suggested picks in the latest scan.</div>}
           {(hourly?.picks || []).map((pick) => (
             <PickCard key={pick.id} pick={pick} placing={placingId === pick.id} confirmation={placed[pick.id]} onDryRun={dryRun} />
           ))}

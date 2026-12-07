@@ -1,0 +1,13 @@
+.auth-route {
+  min-height: 100dvh;
+  display: grid;
+  place-items: center;
+  padding: 32px 18px;
+  background:
+    radial-gradient(ellipse at 80% 0%, rgba(102, 129, 75, .13), transparent 34rem),
+    #07080a;
+}
+
+.auth-route .cl-cardBox {
+  border-radius: 2px;
+}

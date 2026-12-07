@@ -44,8 +44,38 @@ async function routeFeeds(
   });
 }
 
+async function routeCommandCenter(page: Page) {
+  await page.route("**/api/desk/command-center/status", (route) => route.fulfill({
+    json: {
+      checkedAt: new Date().toISOString(),
+      modules: [{
+        id: "money-desk",
+        name: "Bitcoin Money Bot",
+        purpose: "Existing Money Desk.",
+        status: "available",
+        planned: false,
+        connectionDescription: "Existing app functionality is available.",
+        lastVerifiedHealthAt: new Date().toISOString(),
+        capabilities: [],
+        purposeVerified: true,
+        route: "money-desk",
+      }],
+      integrations: [],
+      architecture: {
+        replitHosting: "active",
+        persistence: "Existing Money Desk file store for status; browser-local command history.",
+        commandProcessor: "Deterministic preview.",
+        localGateway: "not-connected",
+        localModels: "not-verified",
+        paidAi: "optional-not-invoked",
+      },
+    },
+  }));
+}
+
 test("no official strike shows no call, then an exact posted strike locks AT STRIKE", async ({ page }) => {
   const now = Date.now();
+  await routeCommandCenter(page);
   const state = { strike: null as number | null };
   await page.route("**/api/kraken/**", async (route) => {
     const isOhlc = route.request().url().includes("OHLC");
@@ -73,6 +103,8 @@ test("no official strike shows no call, then an exact posted strike locks AT STR
     }] } });
   });
   await page.goto("/");
+  await page.getByRole("region", { name: "Money Bot modules", exact: true })
+    .getByRole("button", { name: "Open Bitcoin Money Bot", exact: true }).click();
   await expect(page.getByTestId("upcoming-call")).toHaveText("no call");
   await expect(page.getByTestId("upcoming-strike")).toHaveText("—");
   await expect(page.getByTestId("directional-call")).toHaveText("MISSED");
@@ -104,6 +136,7 @@ async function openLockedDesk(page: Page) {
       closeTime: close, openTime: open, action: "WATCH", factors: ["Official strike"],
     },
   });
+  await routeCommandCenter(page);
   await routeFeeds(page, {
     last: "80100",
     open: [{
@@ -112,6 +145,8 @@ async function openLockedDesk(page: Page) {
     }],
   });
   await page.goto("/");
+  await page.getByRole("region", { name: "Money Bot modules", exact: true })
+    .getByRole("button", { name: "Open Bitcoin Money Bot", exact: true }).click();
   await expect(page.getByTestId("feed-status")).toContainText("LIVE FEED");
   await expect(page.getByTestId("revise-form")).toHaveCount(0);
 }
@@ -151,6 +186,8 @@ test("a change at 10:00 is saved, and a second change at 10:30 is refused", asyn
   expect(row.revision?.reason).toBe("at 10:00");
   expect(row.revisionRefusal?.attempted).toBe("AT STRIKE");
   await page.reload();
+  await page.getByRole("region", { name: "Money Bot modules", exact: true })
+    .getByRole("button", { name: "Open Bitcoin Money Bot", exact: true }).click();
   await expect(page.getByTestId("revision-refusal")).toBeVisible();
   await expect(page.getByTestId("revise-form")).toHaveCount(0);
   await page.getByRole("button", { name: /^Journal/ }).click();
@@ -227,6 +264,7 @@ test("a stale spot during minute 10 cannot change the call", async ({ page }) =>
 
 test("an already-open window is MISSED and a dead feed is STALE, not live", async ({ page }) => {
   const now = Date.now();
+  await routeCommandCenter(page);
   await routeFeeds(page, {
     last: "80100",
     open: [{
@@ -237,10 +275,14 @@ test("an already-open window is MISSED and a dead feed is STALE, not live", asyn
     }],
   });
   await page.goto("/");
+  await page.getByRole("region", { name: "Money Bot modules", exact: true })
+    .getByRole("button", { name: "Open Bitcoin Money Bot", exact: true }).click();
   await expect(page.getByTestId("directional-call")).toHaveText("MISSED");
   await expect(page.getByRole("button", { name: "Missed" })).toBeDisabled();
   await expect(page.getByRole("button", { name: "Lock this call" })).toHaveCount(0);
   await page.reload();
+  await page.getByRole("region", { name: "Money Bot modules", exact: true })
+    .getByRole("button", { name: "Open Bitcoin Money Bot", exact: true }).click();
   await expect(page.getByTestId("directional-call")).toHaveText("MISSED");
   await page.getByRole("button", { name: /^Journal/ }).click();
   await expect(page.getByRole("cell", { name: "MISSED", exact: true })).toBeVisible();

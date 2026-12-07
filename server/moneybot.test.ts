@@ -133,7 +133,7 @@ test("settings path uses the explicit file, then the shared directory, then the 
   assert.equal(resolveSettingsPath({}, () => false), path.join(process.cwd(), "data", "runtime_settings.json"));
 });
 
-test("hourly picks label a sample when no scan exists and do not bump under the floor", async () => {
+test("hourly picks reports missing live scans without example markets", async () => {
   const dir = mkdtempSync(path.join(tmpdir(), "moneybot-sample-"));
   try {
     await withApi(envIn(dir, { MONEYBOT_MIN_STAKE_USD: "5" }), async (base) => {
@@ -144,27 +144,11 @@ test("hourly picks label a sample when no scan exists and do not bump under the 
         polymarket_keyless_note: string;
         picks: Array<Record<string, unknown>>;
       };
-      assert.equal(body.sample, true);
-      assert.match(body.label, /Sample fallback/);
+      assert.equal(body.sample, false);
+      assert.match(body.label, /No live scan file/);
       assert.equal(body.polymarket_scan, "keyless");
       assert.equal(body.polymarket_keyless_note, POLYMARKET_KEYLESS_NOTE);
-      const low = body.picks.find((pick) => pick.id === "sample-btc-round");
-      assert.ok(low);
-      assert.equal(low.quarter_kelly_usd, 2);
-      assert.equal(low.floor_usd, 5);
-      assert.equal(low.verdict, "SKIP");
-      assert.equal(low.eligible, false);
-      assert.match(String(low.reason), /never raised/);
-      const poly = body.picks.find((pick) => pick.id === "sample-poly");
-      assert.ok(poly);
-      assert.equal(poly.manual_only, true);
-      assert.equal(poly.eligible, false);
-      assert.equal(poly.scan_only, true);
-      assert.equal(poly.keyless, true);
-      assert.deepEqual(poly.clob_token_ids, []);
-      assert.equal(poly.spread, 0.03);
-      assert.match(String(poly.url), /^https:\/\/polymarket\.com\//);
-      assert.ok((poly.warnings as string[]).includes(CLOB_TOKEN_WARNING));
+      assert.deepEqual(body.picks, []);
     });
   } finally {
     rmSync(dir, { recursive: true, force: true });
@@ -232,8 +216,14 @@ test("dry-run records a Kalshi pick and never calls live execution", async () =>
   const dir = mkdtempSync(path.join(tmpdir(), "moneybot-dry-"));
   let calls = 0;
   try {
+    const scans = path.join(dir, "scans");
+    mkdirSync(scans);
+    writeFileSync(path.join(scans, "latest.json"), JSON.stringify({ picks: [{
+      id: "test-btc", ticker: "KXBTC-TEST", title: "Test crypto contract", side: "YES",
+      price: 0.4, fair_prob: 0.6, net_edge_cents: 12, quarter_kelly_usd: 5, verdict: "PASS",
+    }] }));
     await withApi(envIn(dir), async (base) => {
-      const saved = await post(base, "/api/moneybot/dry-run-order", { id: "sample-nyc-high" });
+      const saved = await post(base, "/api/moneybot/dry-run-order", { id: "test-btc" });
       assert.equal(saved.status, 200);
       assert.equal(saved.json.confirmation, "Dry Run Recorded");
       assert.equal(saved.json.live, false);
@@ -242,7 +232,7 @@ test("dry-run records a Kalshi pick and never calls live execution", async () =>
       const log = readFileSync(path.join(dir, "dry-runs.jsonl"), "utf8");
       assert.match(log, /Dry Run Recorded/);
       assert.equal(/portfolio\/events\/orders|placeConfirmedOrder/.test(log), false);
-      const live = await post(base, "/api/moneybot/dry-run-order", { id: "sample-nyc-high", live: true });
+      const live = await post(base, "/api/moneybot/dry-run-order", { id: "test-btc", live: true });
       assert.equal(live.status, 403);
       assert.match(String(live.json.error), /Nothing was sent/);
       assert.equal(calls, 0);

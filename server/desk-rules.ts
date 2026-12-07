@@ -1,7 +1,5 @@
-/** Weather stays out unless WEATHER_BLOCKED is explicitly turned off. There is no UI switch. */
-export function weatherBlocked(env: Record<string, string | undefined>): boolean {
-  const value = (env.WEATHER_BLOCKED ?? "true").trim().toLowerCase();
-  return value !== "false" && value !== "0" && value !== "off";
+export function weatherBlocked(_env: Record<string, string | undefined>): boolean {
+  return true;
 }
 
 export function isWeatherTicker(ticker: string, rules = ""): boolean {

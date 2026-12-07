@@ -1,3 +1,10 @@
+import { createProject, CreationError, listProjectViews, updateProject } from "./creation.js";
+import { buildCommandCenterStatus, persistCommandCenterStatus, previewCommand, transitionCommand } from "./command-center.js";
+import { loadHourlyForecast } from "./hourly-forecast.js";
+import { listProjectSurfaces } from "./project-registry.js";
+import { checkContinuity, S3_INVARIANTS } from "./continuity.js";
+import { buildEarlyWarningPayload } from "./early-warning.js";
+import { chatWithSophia, checkSophiaProviders } from "./sophia-chat.js";
 import { createReadStream, existsSync, statSync } from "node:fs";
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
 import path from "node:path";
@@ -10,14 +17,13 @@ import { keysConfigured } from "./kalshi-private.js";
 import { passwordConfigured } from "./password.js";
 import { placeConfirmedOrder, previewOrder, type OrderRequest } from "./orders.js";
 import { runScan, serverEdgeFor } from "./scan.js";
-import { startHourlyScanner } from "./scheduler.js";
-import { deskRoot, readHistory, readOrderLog } from "./store.js";
+import { deskRoot, readCommandCenterEvents, readHistory, readOrderLog } from "./store.js";
 import { readFileSync } from "node:fs";
 import { handleAlfonzo } from "./alfonzo.js";
 import { providerNeedsKey, selectedProvider } from "./ai.js";
 import { authorize } from "./auth.js";
 import { handleMoneybot, readStakeFloor } from "./moneybot.js";
-import { handleForecaster, startForecasterScheduler } from "./forecaster-routes.js";
+import { handleForecaster } from "./forecaster-routes.js";
 
 const HOST = "0.0.0.0";
 const PORT = Number(process.env.PORT || 5000);
@@ -60,7 +66,6 @@ export async function handleApi(req: IncomingMessage, res: ServerResponse, env: 
         assistant: !providerNeedsKey(env),
         odds: Boolean(env.ODDS_API_KEY),
         weatherCompany: Boolean(env.WEATHER_COMPANY_API_KEY),
-        assumedBankroll: Boolean(env.MONEY_DESK_ASSUMED_BANKROLL),
         scanner: "hourly-et",
         min_stake_usd: readStakeFloor(env).min_stake_usd,
       });
@@ -69,6 +74,106 @@ export async function handleApi(req: IncomingMessage, res: ServerResponse, env: 
     const actor = await authorize(req, env);
     if (!actor.ok) {
       send(res, 401, { error: "Unauthorized" });
+      return true;
+    }
+    if (req.method === "GET" && url.pathname === "/api/desk/command-center/status") {
+      const status = buildCommandCenterStatus(env, new Date(), deskRoot(env));
+      persistCommandCenterStatus(deskRoot(env), status);
+      send(res, 200, status);
+      return true;
+    }
+    if (req.method === "GET" && url.pathname === "/api/desk/projects") {
+      send(res, 200, listProjectSurfaces());
+      return true;
+    }
+    if (req.method === "GET" && url.pathname === "/api/desk/continuity") {
+      send(res, 200, { ...checkContinuity(deskRoot(env)), invariants: S3_INVARIANTS });
+      return true;
+    }
+    if (req.method === "GET" && url.pathname === "/api/desk/sophia/status") {
+      send(res, 200, { name: "Sophia", kernel: "AlfonzoCore", decisionFramework: "ACE", providers: await checkSophiaProviders(env) });
+      return true;
+    }
+    if (req.method === "GET" && url.pathname === "/api/desk/developer/access") {
+      send(res, 200, { canAccess: true });
+      return true;
+    }
+    if (req.method === "GET" && url.pathname === "/api/desk/developer/diagnostics") {
+      const root = deskRoot(env);
+      const eventFile = path.join(root, "command-center", "events.jsonl");
+      const activity = readCommandCenterEvents(root, 50).map((event) => ({
+        id: typeof event.id === "string" ? event.id : null,
+        eventType: typeof event.eventType === "string" ? event.eventType : "unknown",
+        recordedAt: typeof event.recordedAt === "string" ? event.recordedAt : null,
+        phase: typeof event.phase === "string" ? event.phase : null,
+        domain: typeof event.domain === "string" ? event.domain : null,
+        intent: typeof event.intent === "string" ? event.intent : null,
+        status: typeof event.status === "string" ? event.status : null,
+        aceOutcome: typeof event.aceOutcome === "string" ? event.aceOutcome : null,
+      }));
+      let activityLogBytes = 0;
+      if (existsSync(eventFile)) activityLogBytes = statSync(eventFile).size;
+      const memory = process.memoryUsage();
+      send(res, 200, {
+        generatedAt: new Date().toISOString(),
+        runtime: {
+          nodeVersion: process.version,
+          uptimeSeconds: Math.floor(process.uptime()),
+          rssBytes: memory.rss,
+          heapUsedBytes: memory.heapUsed,
+        },
+        continuity: checkContinuity(root),
+        activityLog: {
+          fileBytes: activityLogBytes,
+          recentEvents: activity,
+          serverOutputRetained: false,
+        },
+      });
+      return true;
+    }
+    if (req.method === "POST" && url.pathname === "/api/desk/sophia/chat") {
+      const body = await readBody(req);
+      send(res, 200, await chatWithSophia({ provider: body.provider, messages: body.messages, env }));
+      return true;
+    }
+    if (req.method === "GET" && url.pathname === "/api/desk/hourly-forecast") {
+      send(res, 200, await loadHourlyForecast());
+      return true;
+    }
+    if (url.pathname === "/api/desk/creation/projects") {
+      if (req.method === "GET") {
+        send(res, 200, listProjectViews(deskRoot(env)));
+        return true;
+      }
+      if (req.method === "POST") {
+        send(res, 201, createProject(deskRoot(env), await readBody(req)));
+        return true;
+      }
+    }
+    const creationAction = url.pathname.match(/^\/api\/desk\/creation\/projects\/([0-9a-f-]{36})\/([a-z-]+)$/i);
+    if (req.method === "POST" && creationAction) {
+      try {
+        send(res, 200, updateProject(deskRoot(env), creationAction[1], creationAction[2], await readBody(req)));
+      } catch (error) {
+        if (error instanceof CreationError) send(res, error.status, { error: error.message });
+        else throw error;
+      }
+      return true;
+    }
+    if (req.method === "POST" && url.pathname === "/api/desk/command-center/preview") {
+      const body = await readBody(req);
+      send(res, 201, { command: previewCommand(body.request, new Date(), deskRoot(env)) });
+      return true;
+    }
+    const commandDecision = url.pathname.match(/^\/api\/desk\/command-center\/([0-9a-f-]{36})\/(confirm|decline)$/i);
+    if (req.method === "POST" && commandDecision) {
+      const command = transitionCommand(commandDecision[1], commandDecision[2] as "confirm" | "decline", new Date(), deskRoot(env));
+      send(res, 200, { command });
+      return true;
+    }
+    if (req.method === "GET" && url.pathname === "/api/desk/early-warning") {
+      // Read-only: assembles stored snapshots, runs and alerts. Never triggers a fetch or an order.
+      send(res, 200, buildEarlyWarningPayload(env));
       return true;
     }
     if (req.method === "GET" && url.pathname === "/api/desk/health") {
@@ -254,23 +359,7 @@ export function start(env: Record<string, string | undefined> = process.env): vo
       console.error("Vite middleware failed", error);
     });
   }
-  const boot = path.join(deskRoot(env), "latest.json");
-  let age = Number.POSITIVE_INFINITY;
-  if (existsSync(boot)) {
-    try {
-      const report = JSON.parse(readFileSync(boot, "utf8")) as { finishedAt?: string };
-      if (report.finishedAt) age = Date.now() - Date.parse(report.finishedAt);
-    } catch {
-      age = Number.POSITIVE_INFINITY;
-    }
-  }
-  if (age > 55 * 60_000) {
-    setTimeout(() => {
-      void runScan({ env }).catch((error) => console.error("boot scan failed", error instanceof Error ? error.message : error));
-    }, 2000);
-  }
-  startHourlyScanner(() => runScan({ env }).then(() => undefined));
-  startForecasterScheduler(env);
+
 }
 
 const isMain = process.argv[1] && import.meta.url === pathToFileURL(path.resolve(process.argv[1])).href;

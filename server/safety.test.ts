@@ -292,7 +292,7 @@ test("the hourly scan prices a live-shaped BTC market and does not place an orde
     get: get as typeof import("./net.js").fetchJson,
     root,
   });
-  assert.ok(report.pass.some((pick) => pick.market.ticker === "KXBTC15M-26NOV110330-15"));
+  assert.ok(report.watch.some((pick) => pick.market.ticker === "KXBTC15M-26NOV110330-15"));
   assert.ok(report.watch.some((pick) => pick.tab === "Politics" && pick.model === "no model"));
   assert.equal(report.pass.some((pick) => pick.verdict !== "PASS"), false);
   const csv = readFileSync(path.join(root, "hourly", "picks-log.csv"), "utf8");
@@ -343,7 +343,7 @@ test("a blocked weather scan never emits a weather record and archives saved wea
   void close;
 });
 
-test("under the stake floor the scanner watches and does not bump", async () => {
+test("the scanner refuses to size with an assumed bankroll", async () => {
   const root = mkdtempSync(path.join(tmpdir(), "floor-scan-"));
   const now = new Date();
   const close = new Date(now.getTime() + 30 * 60_000).toISOString();
@@ -381,7 +381,7 @@ test("under the stake floor the scanner watches and does not bump", async () => 
   assert.ok(pick);
   assert.equal(pick.stake_suggestion.contracts, 0);
   assert.equal(pick.verdict, "WATCH");
-  assert.match(pick.watch_trigger || "", /under \$1 floor, not bumped/);
+  assert.match(pick.watch_trigger || "", /Live cash for the market bucket is unavailable/);
 });
 
 test("order gates reject weather, kelly, missing fair, floor, longshot, and an open position", async () => {

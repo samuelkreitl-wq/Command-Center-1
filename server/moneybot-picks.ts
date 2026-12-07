@@ -1,3 +1,4 @@
+import { deskRoot } from "./store.js";
 import { appendFileSync, existsSync, mkdirSync, readdirSync, readFileSync, statSync } from "node:fs";
 import path from "node:path";
 import { clearsEdgeThreshold, MIN_EDGE_CENTS, MIN_EDGE_PRICE_FRACTION } from "../money-os-desk/src/lib/pricing.js";
@@ -7,8 +8,8 @@ import { readStakeFloor, STAKE_FLOOR_NOTE } from "./moneybot-settings.js";
 export { CLOB_TOKEN_WARNING, POLYMARKET_BADGE, POLYMARKET_KEYLESS_NOTE };
 
 export const SHARED_SCANS_DIR = "/home/box/shared/money-desk/moneybot/data/scans";
-export const SAMPLE_LABEL = "Sample fallback — no live scan file is on disk. These rows are not a live forecast.";
-export const UNREADABLE_SAMPLE_LABEL = "Sample fallback — the latest scan file could not be read. These rows are not a live forecast.";
+export const SAMPLE_LABEL = "No live scan file is available.";
+export const UNREADABLE_SAMPLE_LABEL = "The latest live scan could not be read.";
 export const DRY_RUN_CONFIRMATION = "Dry Run Recorded";
 export const POLYMARKET_PARKED_ERROR = "Polymarket auto-placement is parked. Manual Review Only — Auto-Execution Parked. Nothing was sent.";
 
@@ -47,7 +48,7 @@ export type MoneybotPick = {
 };
 
 export type HourlyPayload = {
-  source: "live" | "sample";
+  source: "live" | "unavailable";
   sample: boolean;
   label: string | null;
   scanned_at: string | null;
@@ -119,7 +120,7 @@ export function resolveScansDir(
   const explicit = env.MONEYBOT_SCANS_DIR?.trim();
   if (explicit) return explicit;
   if (dirExists(SHARED_SCANS_DIR)) return SHARED_SCANS_DIR;
-  return path.join(process.cwd(), "data", "moneybot", "scans");
+  return deskRoot(env);
 }
 
 export function resolveDryRunLog(env: Record<string, string | undefined>, scansDir = resolveScansDir(env)): string {
@@ -355,56 +356,10 @@ export function evaluatePick(record: RawRecord, floor: number, sample: boolean):
   };
 }
 
-const SAMPLE_RECORDS: RawRecord[] = [
-  {
-    id: "sample-nyc-high",
-    title: "Sample: New York high above 70°F",
-    ticker: "SAMPLE-NYC-70",
-    side: "YES",
-    price: 0.4,
-    fair_prob: 0.58,
-    verdict: "PASS",
-    net_edge_cents: 12,
-    quarter_kelly_usd: 18,
-    url: "https://kalshi.com/markets/sample-nyc-70",
-    warnings: ["Sample model only. Not a live forecast."],
-    summary: "Sample illustration of a pick that clears a $5 floor.",
-  },
-  {
-    id: "sample-btc-round",
-    title: "Sample: Bitcoin above a round strike",
-    ticker: "SAMPLE-BTC-ROUND",
-    side: "NO",
-    price: 0.46,
-    fair_prob: 0.61,
-    verdict: "PASS",
-    net_edge_cents: 8,
-    quarter_kelly_usd: 2,
-    venues: [{ venue: "kalshi", url: "https://kalshi.com/markets/sample-btc-round" }],
-    warnings: ["Sample model only. The stake is under a $5 floor on purpose."],
-  },
-  {
-    id: "sample-poly",
-    title: "Sample: Polymarket illustrated contract",
-    ticker: "SAMPLE-POLY",
-    side: "YES",
-    price: 0.42,
-    spread: 0.03,
-    fair_prob: 0.55,
-    verdict: "PASS",
-    net_edge_cents: 8,
-    quarter_kelly_usd: 12,
-    venues: [{ venue: "polymarket", url: "https://polymarket.com/event/sample-illustrated", spread: 0.03 }],
-    clob_token_ids: [],
-    warnings: ["Sample model only. Auto-execution is parked."],
-  },
-];
-
-function samplePayload(floor: number, label: string): HourlyPayload {
-  const picks = SAMPLE_RECORDS.map((record) => evaluatePick(record, floor, true));
+function unavailablePayload(floor: number, label: string): HourlyPayload {
   return {
-    source: "sample",
-    sample: true,
+    source: "unavailable",
+    sample: false,
     label,
     scanned_at: null,
     floor_usd: floor,
@@ -412,8 +367,8 @@ function samplePayload(floor: number, label: string): HourlyPayload {
     polymarket_auto_execution: "parked",
     polymarket_scan: "keyless",
     polymarket_keyless_note: POLYMARKET_KEYLESS_NOTE,
-    picks,
-    catalog: picks.map(catalogRow),
+    picks: [],
+    catalog: [],
   };
 }
 
@@ -445,15 +400,15 @@ function collectRecords(parsed: unknown): { suggested: RawRecord[]; catalog: Raw
 export function readHourly(env: Record<string, string | undefined> = process.env): HourlyPayload {
   const floor = readStakeFloor(env).min_stake_usd;
   const file = latestScanFile(resolveScansDir(env));
-  if (!file) return samplePayload(floor, SAMPLE_LABEL);
+  if (!file) return unavailablePayload(floor, SAMPLE_LABEL);
   let parsed: unknown;
   try {
     parsed = JSON.parse(readFileSync(file, "utf8"));
   } catch {
-    return samplePayload(floor, UNREADABLE_SAMPLE_LABEL);
+    return unavailablePayload(floor, UNREADABLE_SAMPLE_LABEL);
   }
   const collected = collectRecords(parsed);
-  if (!collected) return samplePayload(floor, UNREADABLE_SAMPLE_LABEL);
+  if (!collected) return unavailablePayload(floor, UNREADABLE_SAMPLE_LABEL);
   const seen = new Set<string>();
   const picks: MoneybotPick[] = [];
   for (const record of collected.suggested) {
@@ -514,12 +469,8 @@ export function suggestMarket(env: Record<string, string | undefined>, query: st
   if (!q) return { status: 400, body: { error: "Enter a market title or ticker." } };
   const hourly = readHourly(env);
   const floor = hourly.floor_usd;
-  const file = hourly.sample ? null : latestScanFile(resolveScansDir(env));
-  const records = hourly.sample
-    ? SAMPLE_RECORDS
-    : file
-      ? recordsFromFile(file)
-      : [];
+  const file = latestScanFile(resolveScansDir(env));
+  const records = file ? recordsFromFile(file) : [];
   const ranked = records
     .map((record) => evaluatePick(record, floor, hourly.sample))
     .map((pick) => ({ pick, score: scoreMatch(pick, q) }))

@@ -23,3 +23,9 @@ export function saveDeskToken(token: string): void {
   if (trimmed) sessionStorage.setItem("desk_api_token", trimmed);
   else sessionStorage.removeItem("desk_api_token");
 }
+
+export function deskFetch(url: string, init?: RequestInit): Promise<Response> {
+  const headers = new Headers(init?.headers);
+  for (const [key, value] of Object.entries(deskAuthHeaders())) headers.set(key, value);
+  return fetch(url, { ...init, headers });
+}

@@ -89,13 +89,13 @@ function mockGet(askYes: string, bidYes = "0.1800") {
   };
 }
 
-test("the scan prices an hourly BTC market from the forecast, not the flat model, with fees and quarter-Kelly", async () => {
+test("the scan shows hourly forecast observations without an actionable stake", async () => {
   const root = mkdtempSync(path.join(tmpdir(), "desk-fc-"));
   const report = await runScan({
     env: { MONEY_DESK_DATA_DIR: root, MONEY_DESK_ASSUMED_BANKROLL: "1000", WEATHER_BLOCKED: "true", MONEYBOT_SETTINGS_PATH: path.join(root, "settings.json") },
     now: new Date(NOW), get: mockGet("0.2000") as typeof import("./net.js").fetchJson, root, positions: [],
   });
-  const pick = [...report.pass, ...report.watch].find((row) => row.market.ticker === "KXBTCD-26DEC0713-T100.50");
+  const pick = report.watch.find((row) => row.model === "crypto forecast");
   assert.ok(pick, JSON.stringify(report.errors));
   assert.equal(pick.model, "crypto forecast");
   assert.match(String(pick.fair_prob_source), /forecast-backed/);
@@ -105,12 +105,8 @@ test("the scan prices an hourly BTC market from the forecast, not the flat model
   assert.equal(stored.length, 1);
   assert.ok((pick.fair_prob ?? 0) > 0.2);
   assert.ok(pick.edge.cents_per_contract_after_fees > 2);
-  assert.ok(pick.stake_suggestion.contracts > 0);
-  // quarter-Kelly of the assumed $1,000: never above 25% of full Kelly, fee included in the edge
-  const fair = pick.fair_prob as number;
-  const full = (fair - 0.2) / 0.8;
-  assert.ok(pick.stake_suggestion.contracts * 0.2 <= 0.25 * full * 1000 + 1e-9);
-  assert.ok(pick.price < 0.25 && pick.stake_suggestion.contracts * 0.2 <= 0.05 * 1000 + 1e-9); // longshot cap
+  assert.equal(pick.stake_suggestion.contracts, 0);
+  assert.equal(report.pass.some((row) => row.model === "crypto forecast"), false);
   // the market that closes after the forecast target is not priced and the scan says so
   assert.equal([...report.pass, ...report.watch].some((row) => row.market.ticker === "KXBTCD-26DEC0714-T100.50"), false);
   assert.ok(report.errors.some((e) => /close after the forecast/.test(e)));
@@ -127,7 +123,7 @@ test("a pick that sizes to zero contracts is WATCH, not PASS", async () => {
   const watched = report.watch.find((row) => row.model === "crypto forecast");
   assert.ok(watched, JSON.stringify(report.coverage));
   assert.equal(watched.stake_suggestion.contracts, 0);
-  assert.match(String(watched.watch_trigger), /sizes to 0 contracts/);
+  assert.match(String(watched.watch_trigger), /Live cash for the market bucket is unavailable/);
 });
 
 test("no forecast means no hourly crypto pick, never a flat estimate", async () => {
@@ -142,18 +138,8 @@ test("no forecast means no hourly crypto pick, never a flat estimate", async () 
   assert.ok(report.errors.some((e) => /no current forecast/.test(e)));
 });
 
-test("the order-gate edge uses the same forecast-backed fair value", async () => {
-  const root = mkdtempSync(path.join(tmpdir(), "desk-fc-"));
-  const realNow = Date.now;
-  Date.now = () => NOW;
-  try {
-    const base = mockGet("0.2000");
-    const get = async (url: string) => (url.includes("/markets/KXBTCD") ? { market: JSON.parse(JSON.stringify((await base("series_ticker=KXBTCD") as { markets: unknown[] }).markets[0])) } : base(url));
-    const edge = await serverEdgeFor("KXBTCD-26DEC0713-T100.50", "YES", 0.2, 10, get as typeof import("./net.js").fetchJson, { FORECASTER_DATA_DIR: path.join(root, "f") });
-    const stored = loadRows<ForecastRecord>(path.join(root, "f"), "forecasts", "BTC");
-    assert.equal(stored.length, 1);
-    assert.ok(edge != null && edge > 2);
-  } finally {
-    Date.now = realNow;
-  }
+test("the order gate declines forecaster-only edges", async () => {
+  const get = async () => { throw new Error("Forecast-only orders must not query market data"); };
+  const edge = await serverEdgeFor("KXBTCD-26DEC0713-T100.50", "YES", 0.2, 10, get);
+  assert.equal(edge, null);
 });
