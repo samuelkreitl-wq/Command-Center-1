@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { FormEvent } from "react";
 import { CommandCenterSection } from "./CommandCenter";
 import { MoneyBotSection } from "./MoneyBot";
+import { ForecasterSection } from "./Forecaster";
 import { ArbSection, AssistantSection, HourlySection, OrdersSection, type OrderDraft } from "./sections";
 import { buildSnapshot, listJournal, listTradeLog, lockFromLive, placePaper, reviseLockedCall, setCustomReference, settleWindow, tenMinuteTick } from "./lib/desk";
 import { DESK_POLL_MS, pollDeskFeeds } from "./lib/feeds";
@@ -12,7 +13,7 @@ import { saveDeskToken } from "./lib/desk-auth";
 import { windowNameByEnd } from "./lib/window-name";
 
 type Tab = "desk" | "journal" | "trades";
-type Section = "command" | "hourly" | "btc" | "arb" | "assistant" | "moneybot" | "orders";
+type Section = "command" | "hourly" | "btc" | "arb" | "assistant" | "moneybot" | "forecaster" | "orders";
 
 const money = (n: number | null | undefined, digits = 2) =>
   typeof n === "number" && Number.isFinite(n)
@@ -287,6 +288,7 @@ function App() {
         <button className={section === "arb" ? "active" : ""} onClick={() => setSection("arb")}>Sports arb</button>
         <button className={section === "assistant" ? "active" : ""} onClick={() => setSection("assistant")}>Assistant</button>
         <button className={section === "moneybot" ? "active" : ""} onClick={() => setSection("moneybot")}>Money Bot</button>
+        <button className={section === "forecaster" ? "active" : ""} onClick={() => setSection("forecaster")}>Forecaster</button>
         <button className={section === "orders" ? "active" : ""} onClick={() => setSection("orders")}>Place bet</button>
       </nav>
       {section === "command" && <CommandCenterSection />}
@@ -294,6 +296,7 @@ function App() {
       {section === "arb" && <ArbSection />}
       {section === "assistant" && <AssistantSection />}
       {section === "moneybot" && <MoneyBotSection />}
+      {section === "forecaster" && <ForecasterSection />}
       {section === "orders" && <OrdersSection draft={draft} />}
 
       {section === "btc" && <main className="main">

@@ -17,6 +17,7 @@ import { handleAlfonzo } from "./alfonzo.js";
 import { providerNeedsKey, selectedProvider } from "./ai.js";
 import { authorize } from "./auth.js";
 import { handleMoneybot, readStakeFloor } from "./moneybot.js";
+import { handleForecaster, startForecasterScheduler } from "./forecaster-routes.js";
 
 const HOST = "0.0.0.0";
 const PORT = Number(process.env.PORT || 5000);
@@ -215,6 +216,10 @@ export function start(env: Record<string, string | undefined> = process.env): vo
         await handleMoneybot(req, res, env);
         return;
       }
+      if (url.startsWith("/api/forecaster")) {
+        await handleForecaster(req, res, env);
+        return;
+      }
       if (url.startsWith("/api/kalshi")) {
         await proxyPublic(req, res, "/api/kalshi", "https://api.elections.kalshi.com/trade-api/v2");
         return;
@@ -265,6 +270,7 @@ export function start(env: Record<string, string | undefined> = process.env): vo
     }, 2000);
   }
   startHourlyScanner(() => runScan({ env }).then(() => undefined));
+  startForecasterScheduler(env);
 }
 
 const isMain = process.argv[1] && import.meta.url === pathToFileURL(path.resolve(process.argv[1])).href;

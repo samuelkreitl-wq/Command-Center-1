@@ -33,6 +33,13 @@ Replit is an organ. It is not a second Command Center. No Replit App URL is on f
 | Webull | Ground — holdings. Not connected. |
 | Daily Stock Tracker | Ground — TSLA NVDA PLTR BTC ETH. Not connected. |
 
+## Forecasting
+
+| Surface | Role |
+| --- | --- |
+| Forecaster module in this repo | Hourly BTC, ETH, SOL and HYPE close forecast from Kraken public data, scored against the completed candle. Forecasting only. It cannot place an order and needs no key. Code: [`server/forecaster.ts`](./server/forecaster.ts), routes `GET /api/forecaster/latest` and `GET /api/forecaster/history`, panel `Forecaster` in the desk. Docs: [docs/forecaster.md](./docs/forecaster.md). |
+| `samuelkreitl-wq/crypto-hourly-forecaster` | **Disabled by GitHub on 2026-11-23 (terms of service).** Original home of the forecaster and its GitHub Actions cron. Do not rely on it. This module replaces it and runs on the server's in-process scheduler, not on a GitHub Actions cron. |
+
 ## Other surfaces
 
 | Surface | Domain |
