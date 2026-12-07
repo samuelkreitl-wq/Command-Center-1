@@ -1,0 +1,30 @@
+uploads = []
+generated = []
+
+[[outputs]]
+id = "63stmDL3ChxLtn2alHUzh"
+uri = "file://reports/s3-command-center-handoff.html"
+type = "html"
+title = "Updated S3 Handoff — Five Main Tabs"
+description = "Updated progress handoff with Vessel, Creation, Palette, Money Bot, and Code Bot. Bitcoin Money Bot and Kalshi are grouped inside Money Bot, with current limitations and verification results."
+logical_id = "d5a8b97b-895e-410d-826d-7b6c45630c55"
+content_hash = "sha256:4996a598d09c2144036fd142f1687b2079cadca861b9342c0bf21068742029b8"
+size = 15889
+mtime_ms = 1795136056850
+storage_uri = "gcs://replit-rams-assets-picard/rams/assets/repl:f78f8191-dbd0-47af-98d6-d48373550069/d5a8b97b-895e-410d-826d-7b6c45630c55/5c6c3cf5-006a-4141-8fc1-6d616445c516"
+storage_version_token = "1795136063349674"
+content_type = "text/html"
+
+[[outputs]]
+id = "RYKfqB1Ho0v3CvQxKfB2_"
+uri = "file://generated-artifacts/command-center-money-bot-source.zip"
+type = "unspecified"
+title = "Command Center and Money Bot source"
+description = "Complete current app source, tests, run configuration, and relevant docs. Excludes secrets, local data, dependencies, and Git history."
+logical_id = "ff15b5b4-1b36-42d8-a59a-337c2c71f29d"
+content_hash = "sha256:19d22e3388796c43ebbd6fc79adcaba942b66b66533440a36354a9dd7403bd22"
+size = 169511
+mtime_ms = 1795244657699
+storage_uri = "gcs://replit-rams-assets-picard/rams/assets/repl:f78f8191-dbd0-47af-98d6-d48373550069/ff15b5b4-1b36-42d8-a59a-337c2c71f29d/9fe8d0bb-4da6-4937-9ce1-33ff66d8f729"
+storage_version_token = "1795244662383045"
+content_type = "application/octet-stream"

@@ -1,0 +1,137 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>S3 Command Center — Current Release and Consolidation Handoff</title>
+<style>
+body{font:16px/1.6 system-ui,sans-serif;color:#182327;background:#f3f5f4;margin:0}main{max-width:920px;margin:32px auto;background:white;padding:44px;border:1px solid #dce2df}h1{line-height:1.2;font-size:34px}h2{margin-top:32px;border-bottom:1px solid #dce2df;padding-bottom:8px}h3{margin-bottom:4px}p,ul,ol{margin-top:8px}small,.muted{color:#53645c}.notice{padding:18px;background:#edf3ed;border-left:4px solid #466e4e}.warning{background:#fff5e4;border-left-color:#997126}table{border-collapse:collapse;width:100%;margin:16px 0}td,th{padding:10px;border:1px solid #dce2df;text-align:left;vertical-align:top}code{overflow-wrap:anywhere;font-size:13px}pre{background:#f3f5f4;padding:16px;overflow:auto}li{margin-bottom:7px}@media(max-width:640px){main{margin:0;padding:22px}h1{font-size:27px}table{font-size:13px}}@media print{body{background:white}main{border:0;margin:0;padding:0}h2,h3{break-after:avoid}tr{break-inside:avoid}}
+</style>
+</head>
+<body><main>
+<p class="muted">Shareable technical and product handoff • November 19, 2026, Eastern Time</p>
+<h1>S3 Command Center<br>Current Release &amp; Final Consolidation Goal</h1>
+<div class="notice"><strong>Bottom line:</strong> A working Command Center interface exists around the existing Money Desk. It is not yet a fully consolidated, locally running AI-agent system. The other named apps have not been imported, connected, or verified as functioning modules.</div>
+
+<h2>1. Version being handed over</h2>
+<ul>
+<li><strong>Package:</strong> money-os-command-center, package version 1.0.0. This is the existing package version, not a newly assigned release tag.</li>
+<li><strong>Source baseline:</strong> branch <code>main</code>, commit <code>bc26a79c3175b2e3ab3019c6bf96779cfbe1065d</code>, plus the five-tab navigation and handoff changes in the current workspace. The baseline commit alone does not contain this latest update.</li>
+<li><strong>Sharing the source:</strong> include the latest workspace changes as well as the baseline. No fetch or push was performed for this update; this is not confirmation that the latest version is on GitHub.</li>
+<li><strong>Running location:</strong> current workspace on Replit, not the ThinkPad. The live status endpoint responded during this inspection at 2026-11-20 00:48 UTC.</li>
+<li><strong>Verification for the five-tab update:</strong> production build passed; 43 unit/API tests passed; all 20 browser tests passed, including exact tab order, Bitcoin/Kalshi placement, existing navigation, and financial safeguards. The workspace server restarted cleanly and the phone layout was visually checked.</li>
+<li><strong>Scope of this document:</strong> progress report and developer handoff, not a source-code archive. The recipient also needs the latest source, including the workspace changes described above.</li>
+</ul>
+
+<h2>2. What is finished and usable</h2>
+<ul>
+<li>One Command Center with exactly five primary tabs: <strong>Vessel, Creation, Palette, Money Bot, and Code Bot</strong>. Vessel means body. Supporting system tools remain secondary utilities, not additional primary tabs.</li>
+<li><strong>Money Bot</strong> contains <strong>Bitcoin Money Bot</strong> and a working <strong>Open Kalshi</strong> button. Bitcoin Money Bot opens the existing Money Desk BTC functionality; this is not a newly imported bot or a duplicated trading engine.</li>
+<li>Navigation into existing Money Desk and Sports Betting Analyzer screens.</li>
+<li>System &amp; Integrations inventory showing app-side configuration, not fabricated connection or health claims.</li>
+<li>DocBot request input, plain-language interpretation, proposed action, and explicit review/confirmation. It currently uses deterministic rules, not an AI model.</li>
+<li>Browser-local command history that survives reloads. Unreviewed previews expire; server previews are short-lived and held in memory.</li>
+<li>Module/integration status snapshots saved in the existing Money Desk file store. No second database was introduced.</li>
+<li>Architecture/status page explicitly identifying the ThinkPad gateway as not connected and local models as not verified.</li>
+<li>Existing Money Desk calculations, journal/paper workflows, and explicit order safeguards retained. DocBot cannot place orders or bets.</li>
+</ul>
+
+<table><thead><tr><th>Module</th><th>Actual current state</th></tr></thead><tbody>
+<tr><td>Money Bot → Bitcoin Money Bot</td><td>Available: existing Money Desk BTC signal review, journal and paper workflows. The separate Bitcoin Predictor remains unconnected.</td></tr>
+<tr><td>Sports Betting Analyzer</td><td>Existing screen and analysis code available; live odds provider not configured.</td></tr>
+<tr><td>Kalshi</td><td>Existing public-market and guarded order surfaces available; private account/order integration not configured.</td></tr>
+<tr><td>Polymarket; Bitcoin Predictor; Kalshi BTC 15M bot; Kalshi Capitalizer</td><td>Not connected. Registry entries do not mean their separate apps have been consolidated.</td></tr>
+<tr><td>Poker Assistant; Palette; Creation; Vessel (body); Code Bot; Research</td><td>Planned. Selectable navigation does not imply these capabilities are implemented. Poker is grouped under Money Bot.</td></tr>
+</tbody></table>
+
+<h3>Approved top-level organization</h3>
+<pre>S3 Command Center
+├── Vessel — body
+├── Creation
+├── Palette
+├── Money Bot
+│   ├── Bitcoin Money Bot — existing Money Desk
+│   ├── Kalshi — existing guarded screens
+│   ├── Sports Betting Analyzer
+│   └── Other financial modules — planned/not connected
+└── Code Bot — planned
+
+Secondary utilities: DocBot, System &amp; Integrations,
+Architecture / status, and Research as an unimplemented module.</pre>
+<p>Keep these five primary tabs as the app grows. New items belong inside the appropriate area, not as competing command centers. A user-facing Add Item interface is still unfinished.</p>
+
+<h2>3. Integrations and AI: honest status</h2>
+<p><strong>Replit:</strong> hosting active only. Hosting or an agent/workspace connector does not automatically give this running app access to an account API.</p>
+<p><strong>Not configured in the app:</strong> Grok, ChatGPT, Claude, GitHub, GitLab, Vercel, Supabase, Cursor, Runnable, Emergent, Lovable, DraftKings, FanDuel, Underdog, Kalshi private access, Polymarket, and The Odds API.</p>
+<p>The status page distinguishes configuration from verified connectivity. No credential values are included here.</p>
+<div class="notice warning"><strong>No built-in local AI agent is operational yet.</strong> DocBot is a safe command preview/navigation layer. It does not run a local model, control browsers, communicate with other AI agents, or independently execute workflows.</div>
+
+<h2>4. Current technical architecture</h2>
+<ul>
+<li><strong>Frontend:</strong> React 19, TypeScript, Vite; responsive browser UI.</li>
+<li><strong>Backend:</strong> Node.js/TypeScript HTTP server, run through tsx; port 5000; public market proxies and existing scheduled scan functionality.</li>
+<li><strong>Persistence:</strong> browser localStorage for personal journal/paper records and new command history; existing filesystem storage for Money Desk reports and status snapshots. Command history is not a shared cross-device ledger.</li>
+<li><strong>AI:</strong> no AI dependency for the new Command Center or DocBot. Existing optional provider functionality remains separate.</li>
+<li><strong>Safety:</strong> command confirmation is not trade execution. Financial requests can only direct the user to the existing separately safeguarded order-review screen. External command execution is blocked.</li>
+</ul>
+
+<h2>5. Requested final product — not yet completed</h2>
+<p><strong>One canonical S3 Command Center running on the local ThinkPad, organized into Vessel, Creation, Palette, Money Bot, and Code Bot, with an embedded local AI agent and expandable modules. Bitcoin Money Bot and Kalshi belong inside Money Bot.</strong></p>
+<p>“Not dependent on AI” is interpreted as <strong>not dependent on external paid AI services or required credit top-ups</strong>. The core dashboard and manual controls should work without any model. Intelligent agent work would use a locally installed model. External AI services may be optional adapters, never prerequisites.</p>
+<ul>
+<li><strong>Local runtime:</strong> reproducible installation, startup/stop controls, local service health, restart recovery, backups, and offline behavior.</li>
+<li><strong>Local AI gateway:</strong> a local model runner selected after checking ThinkPad RAM/GPU/storage, with explicit health checks, model inventory, timeouts, and no silent fallback to paid APIs.</li>
+<li><strong>Agent engine:</strong> request interpretation, planning, tool execution, task progress, human approvals, cancellation, bounded retries, and an audit trail.</li>
+<li><strong>Add-module interface:</strong> user-facing registration/editing for module name, purpose, launch target, connection type, capability permissions, and health checks. The current registry is code-defined, not an Add Item management screen.</li>
+<li><strong>Real consolidation:</strong> inventory and inspect the source/data of every other app; decide what to integrate directly versus keep as a local service behind an adapter. A registry link alone is not consolidation.</li>
+<li><strong>Shared durable ledger:</strong> one defined local source of truth for requests, approvals, tool calls, results, and module state; explicit backup/restore and approved migration from existing stores. Preserve financial logs and do not silently overwrite existing records.</li>
+<li><strong>Browser and agent adapters:</strong> explicit supported browser profiles, APIs, and agent protocols. Use official APIs or suitable tool interfaces where possible, with scoped permissions and user-controlled sessions.</li>
+<li><strong>Private access:</strong> authentication or local-only access controls, credential protection, auditability, and protection against instructions embedded in untrusted websites or documents.</li>
+</ul>
+<p><strong>Important limitation:</strong> no system can honestly promise unrestricted interaction with every browser, AI service, or agent. Each requires a supported interface, authorization, and permission checks. Some external services may still charge for their own APIs, data, or subscriptions even when the central agent runs locally.</p>
+
+<h2>6. Recommended implementation order for the recipient</h2>
+<ol>
+<li><strong>Secure the current baseline:</strong> obtain this exact source snapshot, back up existing browser/server records, reproduce the passing checks, and preserve all Kalshi safeguards.</li>
+<li><strong>Make the hub extensible:</strong> add the real module-management interface and a common adapter contract for health, capabilities, launch, and approved actions. Keep placeholders explicitly planned/not connected.</li>
+<li><strong>Prove the local installation:</strong> install and run on the ThinkPad, check startup and recovery, restrict network exposure, and establish backups before importing anything.</li>
+<li><strong>Add the local AI gateway:</strong> select a model that fits the machine, prove local inference, and demonstrate the core app still works if the model is stopped.</li>
+<li><strong>Add the shared ledger and approval-aware agent:</strong> agree on the storage design and migration before changing existing records; record every attempted action and result.</li>
+<li><strong>Consolidate one real app at a time:</strong> verify each adapter and browser/agent connection before showing it as available. Start with the existing Money Desk and Kalshi surfaces.</li>
+</ol>
+<p>This is a handoff sequence, not a claim these phases are implemented or that a migration has been approved.</p>
+
+<h2>7. Replit versus the ThinkPad</h2>
+<table><thead><tr><th>Current hosted workspace</th><th>Requires local machine work</th></tr></thead><tbody>
+<tr><td>Command Center UI, registry, status APIs, existing Money Desk, deterministic DocBot, and current server-side scans.</td><td>Local model installation and inference; access to local browser profiles and files; local service startup and secure OS credential handling.</td></tr>
+<tr><td>Can be used to develop adapters and display gateway connection status.</td><td>Actual verified browser control and local agent execution. A hosted page cannot automatically access a ThinkPad’s local services or browser sessions.</td></tr>
+<tr><td>Currently running here; no claim of local execution.</td><td>Local installation and any remote-to-local connection remain unverified. Prefer running the UI/backend locally first rather than exposing a local control endpoint publicly.</td></tr>
+</tbody></table>
+<p>Local inference avoids required hosted-model credits, but still uses the machine’s hardware and electricity. Live financial data and external services require network access; local-first does not mean every module works offline.</p>
+
+<h2>8. How to demonstrate the current release</h2>
+<ol>
+<li>Open the Command Center and select <strong>Money Bot</strong>. Review the available versus unconnected/planned financial modules.</li>
+<li>Use <strong>Open Kalshi</strong> or <strong>Open Bitcoin Money Bot</strong> to reach existing functionality; do not submit an order for a demonstration.</li>
+<li>Select Vessel, Creation, Palette, or Code Bot to see their honest planned status. These are organizational areas, not claims of completed modules.</li>
+<li>Open <strong>System &amp; Integrations</strong> to see the actual app-side state.</li>
+<li>Open <strong>DocBot</strong>, select the example request, click <strong>Preview request</strong>, then <strong>Confirm review</strong>. It navigates to Money Desk; it does not place an order.</li>
+<li>Reload and revisit DocBot to see the browser-local command history.</li>
+<li>Open <strong>Architecture / status</strong> to show the unfinished local AI gateway honestly.</li>
+</ol>
+<h3>Developer startup reference</h3>
+<p>From a trusted source checkout with a compatible Node.js/npm installation, the existing scripts are:</p>
+<pre>npm install
+npm run build
+npm run start
+# Browser: http://localhost:5000
+
+# Verification:
+npm test
+npm run test:browser</pre>
+<p>This is the current script sequence, not a verified ThinkPad installer. Browser tests require Playwright’s browser dependencies. Startup also runs the existing scan scheduler and may contact external data services. The server currently binds to 0.0.0.0; review binding/firewall settings before using it locally. Do not expose it to untrusted networks or add live-trading credentials for a demonstration.</p>
+
+<h2>9. Definition of “finished”</h2>
+<p>The final product is finished only when one local Command Center can launch its verified modules, accept new modules through a real management interface, use its own verified local AI agent without mandatory paid-model credits, persist a recoverable ledger, and perform authorized browser/service actions through tested adapters with explicit approvals. It must still work for manual use when AI is unavailable.</p>
+<p><strong>Current assessment:</strong> the initial hub and safety-oriented command intake are complete. Cross-app consolidation, add-module management, a shared ledger, local inference, and browser/agent orchestration are not complete.</p>
+<p class="muted">This revision includes the requested navigation and registry changes in the app. No deployment, credential change, order, or data migration was performed. Local AI and cross-app integrations remain unfinished.</p>
+</main></body></html>
