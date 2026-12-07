@@ -1,0 +1,87 @@
+To give your terminal agent total agency to choose the right frontier model for each task—without hitting cheaper, lower-tier options—you need an **Unconstrained Pro Auto-Router**.
+
+This setup removes static overrides, sets the cost tier to maximum (`max`), and restricts the candidate pool exclusively to top-tier, heavy-reasoning frontier models (Anthropic, OpenAI, DeepSeek, and Google).
+
+---
+
+## 1. Zero-Limitation Setup (OpenRouter Max Tier)
+
+OpenRouter’s auto-router classifies your prompt in-flight (e.g., complex multi-file refactoring, deep algorithmic math, or long-context systems architecture) and routes it directly to whichever pro model excels at that domain, using real-world performance metrics.
+
+To force it to **never downgrade** to lightweight/flash options, pass the `cost_tier: "max"` parameter along with explicit pro model matchers:
+
+### Terminal Environment Setup
+
+```bash
+export OPENROUTER_API_KEY="sk-or-v1-your-key"
+
+# Run Aider with unconstrained agency across top-tier pro models only
+aider --model openrouter/auto \
+  --set-env OPENROUTER_COST_TIER="max" \
+  --set-env OPENROUTER_ALLOWED_MODELS="anthropic/*,openai/*,deepseek/*,google/gemini-pro*"
+
+```
+
+---
+
+## 2. Advanced: Unconstrained Agency via Fusion / Multi-Agent Panel
+
+If you want the terminal to not just pick *one* model, but allow multiple pro models to cross-examine and deliberate before generating the final code, use OpenRouter's **Fusion / Pareto Router**:
+
+* **Pareto Router (Top Coders Only):** Forces the system to select exclusively from models scoring in the highest percentile on developer benchmarks (e.g., Claude Opus, GPT-5/o3, DeepSeek Pro).
+```bash
+aider --model openrouter/pareto-code
+
+```
+
+
+* **Fusion Router (Multi-Pro Deliberation):** Runs your prompt through a panel of frontier models in parallel, compares their outputs for contradictions or blind spots, and synthesizes the optimal execution plan.
+```bash
+aider --model openrouter/fusion
+
+```
+
+
+
+---
+
+## 3. Local Full-Control Proxy (`LiteLLM` Dynamic Router)
+
+If you prefer running a local routing proxy with full control over fallback chains, set up a local `LiteLLM` server that dynamically selects among top models based on latency and context length, without falling back to lightweight options:
+
+### `config.yaml`
+
+```yaml
+model_list:
+  - model_name: pro-router
+    litellm_params:
+      model: anthropic/claude-opus-4-8
+      api_key: os.environ/ANTHROPIC_API_KEY
+  - model_name: pro-router
+    litellm_params:
+      model: openai/o3
+      api_key: os.environ/OPENAI_API_KEY
+  - model_name: pro-router
+    litellm_params:
+      model: deepseek/deepseek-reasoner
+      api_key: os.environ/DEEPSEEK_API_KEY
+
+router_settings:
+  routing_strategy: "latency-based-routing" # Automatically picks the fastest available pro model
+  enable_pre_call_checks: true
+
+fallbacks:
+  - pro-router: ["anthropic/claude-opus-4-8", "openai/o3"]
+
+```
+
+### Run Server & Launch CLI:
+
+```bash
+# Start local LiteLLM proxy
+litellm --config config.yaml
+
+# In your terminal workspace:
+aider --openai-api-base http://localhost:4000 --model pro-router
+
+```

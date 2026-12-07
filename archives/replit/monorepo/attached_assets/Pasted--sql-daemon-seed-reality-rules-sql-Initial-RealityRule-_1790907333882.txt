@@ -1,0 +1,193 @@
+```sql
+-- daemon/seed/reality_rules.sql
+-- Initial RealityRule seed for Ex Machina Friction Gate
+
+INSERT INTO reality_rule (id, category, rule_name, action_on_trigger, target_pattern, max_amount, is_active, failure_message)
+VALUES
+  (
+    'rule-max-financial-risk',
+    'financial_exposure',
+    'Max Bet/Order Cap',
+    'block',
+    'COMMIT_BET',
+    50.00,
+    1,
+    'Blocked: Action exceeds maximum single automated transaction limit of $50.'
+  ),
+  (
+    'rule-position-size-limit',
+    'financial_exposure',
+    '2% Bankroll Risk Cap',
+    'block',
+    'COMMIT_BET',
+    NULL,
+    1,
+    'Blocked: Position size exceeds 2% of total bankroll per risk management protocol [Finance Strategy].'
+  ),
+  (
+    'rule-block-rm-rf',
+    'system_destructive',
+    'Destructive Command Shield',
+    'block',
+    'rm\s+-rf|mkfs|dd\s+if=|>\/dev\/sda|:(){ :|:& };:',
+    NULL,
+    1,
+    'Blocked: Destructive shell command detected.'
+  ),
+  (
+    'rule-allowed-domains',
+    'unauthorized_domain',
+    'Domain Sandbox',
+    'warn_and_confirm',
+    NULL,
+    NULL,
+    1,
+    'Warning: Navigation target is outside trusted platform domain whitelist (shopify.com, kalshi.com, polymarket.com, github.com, localhost).'
+  ),
+  (
+    'rule-pricing-floor',
+    'financial_exposure',
+    'Sale Price Floor Guard',
+    'warn_and_confirm',
+    'PUBLISH_SALE',
+    NULL,
+    1,
+    'Warning: Asking price is below configured floor price for this asset.'
+  ),
+  (
+    'rule-health-overexertion',
+    'health_recovery',
+    'Recovery Gate',
+    'warn_and_confirm',
+    'SCHEDULE_HEALTH',
+    NULL,
+    1,
+    'Warning: Scheduling intense workout without logged rest interval. Check Health & Clarity Protocol.'
+  ),
+  (
+    'rule-batch-execution-limit',
+    'system_destructive',
+    'Max Batch Action Cap',
+    'block',
+    'TERMINAL_EXEC',
+    NULL,
+    1,
+    'Blocked: Batch action count exceeds safe execution threshold. Reduce and retry.'
+  );
+```
+
+---
+
+```
+// daemon/agentServer.js — Final integrated message handler
+// Wires ActionQueue → Friction Gate → Commander → Audit Ledger → WebSocket telemetry
+
+import { WebSocketServer } from 'ws';
+import { evaluateAgentAction } from './agent/guardrail.js';
+import { OSCommander } from './agent/commander.js';
+import { ActionQueue } from './agent/actionQueue.js';
+import { recordAudit } from './agent/auditLedger.js';
+import { loadActiveRules } from './agent/ruleLoader.js'; // pulls from SQLite/PostgreSQL
+
+const commander = new OSCommander();
+const queue = new ActionQueue();
+const wss = new WebSocketServer({ port: 5001, path: '/ws/agent' });
+
+console.log('⚡ Autonomous Agent Daemon active on ws://localhost:5001/ws/agent');
+
+wss.on('connection', (ws) => {
+  ws.send(JSON.stringify({ type: 'SYS_LOG', data: 'Agent Execution Channel Active' }));
+
+  ws.on('message', async (data) => {
+    try {
+      const actionPayload = JSON.parse(data.toString());
+
+      // --- Step 1: Friction Gate Evaluation ---
+      const activeRules = await loadActiveRules();
+      const gateResult = evaluateAgentAction(actionPayload, activeRules);
+
+      // --- Step 2: Audit Log (all outcomes) ---
+      recordAudit({
+        id: actionPayload.id,
+        actionType: actionPayload.type,
+        actionTarget: actionPayload.target,
+        gateResult: gateResult.allowed ? 'PASSED' : gateResult.actionOnTrigger === 'block' ? 'BLOCKED' : 'WARN',
+        triggeredRule: gateResult.triggeredRuleId ?? null,
+      });
+
+      // --- Step 3: Block handling ---
+      if (!gateResult.allowed) {
+        if (gateResult.actionOnTrigger === 'block') {
+          ws.send(JSON.stringify({
+            type: 'ACTION_BLOCKED',
+            actionId: actionPayload.id,
+            reason: gateResult.reason,
+            mode: gateResult.actionOnTrigger,
+          }));
+          return;
+        }
+
+        if (gateResult.actionOnTrigger === 'warn_and_confirm') {
+          ws.send(JSON.stringify({
+            type: 'ACTION_PENDING_CONFIRMATION',
+            actionId: actionPayload.id,
+            action: actionPayload,
+            reason: gateResult.reason,
+            mode: 'warn_and_confirm',
+          }));
+          return; // Wait for human approval via APPROVE_ACTION message
+        }
+      }
+
+      // --- Step 4: Enqueue for execution ---
+      const abortController = queue.enqueue(actionPayload);
+      ws.send(JSON.stringify({ type: 'ACTION_QUEUED', actionId: actionPayload.id }));
+
+      // --- Step 5: Execute when dequeued ---
+      // (execution handled inside ActionQueue.drain() with commander)
+      // On completion, ActionQueue emits result which we forward:
+
+    } catch (err) {
+      ws.send(JSON.stringify({ type: 'ACTION_FAILED', error: err.message }));
+      recordAudit({
+        id: `err-${Date.now()}`,
+        actionType: 'SYSTEM_ERROR',
+        gateResult: 'BLOCKED',
+        triggeredRule: 'rule-system-error',
+        executionResult: err.message,
+      });
+    }
+  });
+
+  // --- Human override handler ---
+  ws.on('message', async (raw) => {
+    const msg = JSON.parse(raw.toString());
+    if (msg.type === 'APPROVE_ACTION') {
+      const action = msg.action;
+      const abortController = queue.enqueue(action, /* priority */ 10);
+      ws.send(JSON.stringify({ type: 'ACTION_QUEUED', actionId: action.id }));
+    }
+    if (msg.type === 'REJECT_ACTION') {
+      recordAudit({
+        id: msg.actionId,
+        actionType: 'MANUAL_REJECT',
+        gateResult: 'BLOCKED',
+        triggeredRule: 'rule-human-override',
+        executionResult: 'Action rejected by operator.',
+      });
+      ws.send(JSON.stringify({ type: 'ACTION_REJECTED', actionId: msg.actionId }));
+    }
+  });
+});
+```
+
+```
+STATUS: System initialized.
+
+RealityRule registry seeded: 7 active rules.
+ActionQueue online: priority-aware, abortable.
+Audit ledger active: SQLite WAL mode, all gate outcomes logged.
+Agent WebSocket: ws://localhost:5001/ws/agent.
+
+Directive EXEC acknowledged. System armed. Awaiting task payload.
+```

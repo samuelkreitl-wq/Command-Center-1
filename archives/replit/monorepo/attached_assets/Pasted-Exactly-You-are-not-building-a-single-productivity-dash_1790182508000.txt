@@ -1,0 +1,597 @@
+Exactly. You are not building a single productivity dashboard. You are building a **local, extensible system-building platform**—a personal operating environment where you can create, combine, and modify any kind of application, workflow, database, dashboard, AI assistant, or operational system directly on your Mac.
+
+Use this as the refined master prompt:
+
+---
+
+# Master Prompt: Local System-Building Platform for macOS
+
+You are a senior macOS systems architect, platform engineer, database designer, and interface designer.
+
+Build a native macOS platform called **Terminal Command Center**. The platform must allow the user to build, configure, and operate any type of personal software system directly from their Mac.
+
+This is not a fixed finance app, project manager, RAG tool, or dashboard. Those are examples of systems that the platform should be capable of creating.
+
+The core product is a **local system-construction environment**: a private, modular, extensible operating layer where the user can define data models, interfaces, workflows, automations, commands, AI agents, dashboards, and business logic without relying on a cloud backend.
+
+## Core Principle
+
+> Build the platform, not a predetermined application.
+
+The user should be able to create systems for:
+
+- Knowledge management
+- Project operations
+- Finance
+- Music production
+- Art
+- Research
+- Writing
+- Health tracking
+- Business operations
+- Inventory
+- CRM
+- Personal analytics
+- Automation
+- AI assistants
+- Custom databases
+- Custom dashboards
+- Any future system they imagine
+
+The initial application should provide the underlying tools and primitives required to construct these systems.
+
+---
+
+# Local-First Requirements
+
+The platform must live entirely on the user’s Mac.
+
+- Native macOS application
+- Local SQLite database
+- Local files and folders
+- Local configuration
+- Local workflows
+- Local model execution
+- Local indexing
+- Local automations
+- Local extensions
+- Local backups
+- No required cloud backend
+- No required external API
+- No mandatory internet connection
+- No automatic data uploads
+- No hidden telemetry
+- No cloud-based account requirement
+
+The internet may be used only through explicit, user-controlled integrations.
+
+The platform must continue operating when completely offline.
+
+---
+
+# Platform Architecture
+
+Design the system as a modular platform composed of independent layers.
+
+```text
+Mac Operating System
+        ↓
+Local Platform Runtime
+        ↓
+Data Layer
+        ↓
+Schema and Entity System
+        ↓
+Workflow and Automation Engine
+        ↓
+Command and Query Layer
+        ↓
+Interface Builder
+        ↓
+Optional Local AI Layer
+        ↓
+User-Created Systems
+```
+
+The platform must not hardcode “Finance,” “Operations,” or “Knowledge” as permanent application sections. Instead, these should be built using reusable platform primitives.
+
+---
+
+# Core Platform Primitives
+
+The platform should provide reusable building blocks for creating systems.
+
+## 1. Entities
+
+Allow the user to define custom entities such as:
+
+- Project
+- Person
+- Transaction
+- Document
+- Task
+- Asset
+- Event
+- Note
+- Product
+- Goal
+- Metric
+- Location
+- Journal entry
+- Custom entity
+
+Each entity should support:
+
+- Custom fields
+- Field types
+- Validation
+- Default values
+- Relationships
+- Tags
+- Status
+- Timestamps
+- Attachments
+- Version history
+- Permissions
+- Computed values
+
+Supported field types should include:
+
+- Text
+- Long text
+- Number
+- Currency
+- Percentage
+- Date
+- Date and time
+- Boolean
+- Select
+- Multi-select
+- Relation
+- File
+- Image
+- URL
+- JSON
+- Formula
+- Status
+- Rating
+- Location
+
+## 2. Relationships
+
+Allow entities to connect to one another.
+
+Examples:
+
+```text
+Project → Tasks
+Project → Documents
+Person → Projects
+Transaction → Account
+Document → Topic
+Goal → Metrics
+Workflow → Trigger
+```
+
+Support:
+
+- One-to-one relationships
+- One-to-many relationships
+- Many-to-many relationships
+- Linked records
+- Nested records
+- Reverse relationships
+- Relationship metadata
+
+## 3. Views
+
+Allow the user to create multiple views over the same data.
+
+Supported views should include:
+
+- Table
+- List
+- Kanban
+- Calendar
+- Timeline
+- Graph
+- Dashboard
+- Metrics panel
+- Terminal view
+- Form
+- Detail page
+- Map where supported
+- Custom query view
+
+A single entity should be usable in multiple views without duplicating data.
+
+## 4. Dashboards
+
+Provide a dashboard builder with configurable panels.
+
+Panels may contain:
+
+- Tables
+- Charts
+- Metrics
+- Logs
+- Queries
+- Timelines
+- Status indicators
+- Text blocks
+- Forms
+- Embedded workflows
+- AI summaries
+- File previews
+- Custom commands
+
+Users should be able to build dashboards for any purpose.
+
+## 5. Workflows
+
+Create a visual and programmable workflow engine.
+
+A workflow should support:
+
+```text
+Trigger → Conditions → Actions → Results
+```
+
+Possible triggers:
+
+- Record created
+- Record updated
+- File changed
+- Scheduled time
+- Manual command
+- Incoming local event
+- Workflow completion
+- Threshold reached
+
+Possible actions:
+
+- Create record
+- Update record
+- Query data
+- Move file
+- Index document
+- Run a local script
+- Send a local notification
+- Generate a local AI summary
+- Execute another workflow
+- Export data
+- Append to a log
+- Change status
+- Open an application
+
+Workflows must be inspectable, editable, and testable.
+
+---
+
+# Local AI Layer
+
+AI should be an optional local capability, not the foundation of the platform.
+
+The platform must function without AI.
+
+When enabled, local AI may assist with:
+
+- Natural-language queries
+- Schema generation
+- Workflow creation
+- Document indexing
+- Summarization
+- Classification
+- Data extraction
+- Project analysis
+- Command generation
+- Dashboard generation
+- Local code generation
+- Retrieval-augmented answers
+
+The AI must run locally through a Mac-compatible runtime such as:
+
+- MLX
+- llama.cpp
+- Ollama
+- Core ML
+- Metal
+- Other local inference runtimes
+
+The system must clearly separate:
+
+- Deterministic platform behavior
+- User-created logic
+- Local AI-generated suggestions
+- User-approved changes
+
+AI must never silently alter schemas, records, workflows, or files without user approval.
+
+---
+
+# System Builder
+
+Create a builder interface where the user can describe or define a new system.
+
+The user should be able to create a system by:
+
+- Defining entities manually
+- Creating database schemas
+- Connecting entities
+- Building workflows
+- Designing dashboards
+- Writing commands
+- Importing existing data
+- Using local AI assistance
+- Installing local extensions
+- Editing configuration files
+- Using the terminal
+
+Example request:
+
+```text
+Create a music production system with albums, songs, samples, collaborators,
+tasks, release dates, budgets, and a kanban dashboard.
+```
+
+The platform should convert this into:
+
+- Entity definitions
+- Relationships
+- Database tables
+- Views
+- Dashboards
+- Workflows
+- Commands
+- Seed data
+- Documentation
+
+The user must be able to inspect, modify, reject, or extend everything generated.
+
+---
+
+# System Definition Format
+
+Every user-created system should be portable and represented by local configuration files.
+
+Example:
+
+```text
+MySystem/
+├── system.json
+├── schemas/
+│   ├── projects.json
+│   ├── tasks.json
+│   └── documents.json
+├── views/
+│   ├── dashboard.json
+│   └── kanban.json
+├── workflows/
+│   └── project-status.json
+├── commands/
+│   └── commands.json
+├── prompts/
+│   └── local-prompts.json
+├── scripts/
+├── data/
+└── README.md
+```
+
+System definitions should support:
+
+- Version control
+- Export
+- Import
+- Duplication
+- Migration
+- Backups
+- Sharing as local files
+- Reusable templates
+- Rollback
+
+---
+
+# Command Interface
+
+Provide a terminal-inspired command interface for interacting with the platform.
+
+Example commands:
+
+```text
+/system create finance
+/entity create Project
+/field add Project status select
+/view create Project kanban
+/dashboard create Operations
+/workflow create project-status-update
+/query Project where status = active
+/import ~/Documents/data.csv
+/index ~/Documents/Knowledge
+/agent create ResearchAssistant
+/export system MusicWorkspace
+```
+
+Commands should be:
+
+- Discoverable
+- Autocomplete-enabled
+- Scriptable
+- Logged
+- Reversible where possible
+- Available through both UI and terminal
+
+---
+
+# Extension System
+
+Build an extension architecture so new capabilities can be added without changing the platform core.
+
+Extensions may provide:
+
+- New field types
+- New views
+- New workflows
+- New data connectors
+- New local AI providers
+- New importers
+- New exporters
+- New commands
+- New dashboard components
+- New scripts
+- New themes
+- New system templates
+
+Extensions must be local, inspectable, and user-controlled.
+
+---
+
+# Initial Built-In Templates
+
+Ship the platform with example templates, but treat them as templates rather than fixed features.
+
+Include:
+
+1. Knowledge and document retrieval
+2. Project operations
+3. Personal finance
+4. Music production
+5. Art projects
+6. Research management
+7. Personal status tracking
+8. Content production
+9. Task and goal management
+
+Each template should be editable and reusable.
+
+---
+
+# User Interface
+
+The primary interface should be a Matrix-inspired terminal command center.
+
+Visual style:
+
+- Pure black background
+- White text
+- Monospaced typography
+- High information density
+- Minimal decoration
+- Keyboard-first navigation
+- Modular panels
+- Command palette
+- Live status indicators
+- Logs and system diagnostics
+- Configurable layouts
+
+The user should be able to switch between:
+
+- Terminal mode
+- Builder mode
+- Data mode
+- Dashboard mode
+- Workflow mode
+- Schema mode
+- Inspector mode
+- Settings mode
+
+---
+
+# Safety and Control
+
+The user must retain complete control over the platform.
+
+Include:
+
+- Undo and redo
+- Change history
+- Schema migration previews
+- Workflow test mode
+- AI proposal review
+- Local audit logs
+- Database backups
+- System export
+- Data deletion
+- Permission controls
+- File access confirmations
+- Network access controls
+- Offline mode
+
+No AI-generated change should be applied invisibly.
+
+---
+
+# Recommended Native Architecture
+
+```text
+TerminalCommandCenter/
+├── App/
+├── Platform/
+│   ├── Runtime/
+│   ├── Configuration/
+│   ├── Permissions/
+│   ├── EventBus/
+│   └── CommandEngine/
+├── Data/
+│   ├── SQLite/
+│   ├── SchemaEngine/
+│   ├── EntityEngine/
+│   ├── RelationshipEngine/
+│   └── MigrationEngine/
+├── Views/
+│   ├── ViewEngine/
+│   ├── Table/
+│   ├── Kanban/
+│   ├── Calendar/
+│   ├── Timeline/
+│   └── Dashboard/
+├── Workflows/
+│   ├── WorkflowEngine/
+│   ├── Triggers/
+│   ├── Conditions/
+│   └── Actions/
+├── AI/
+│   ├── LocalInference/
+│   ├── Retrieval/
+│   ├── Agents/
+│   └── Generation/
+├── Indexing/
+├── Extensions/
+├── Builder/
+├── Templates/
+├── Terminal/
+├── Security/
+├── Backup/
+├── UI/
+└── Tests/
+```
+
+---
+
+# Final Product Definition
+
+Build a platform that allows the user to create systems rather than forcing them into one predefined system.
+
+The platform must provide:
+
+- A local database engine
+- A schema builder
+- An entity and relationship system
+- A dashboard builder
+- A view builder
+- A workflow engine
+- A command interface
+- A local file indexer
+- Optional local AI
+- A plugin system
+- Templates
+- Import and export
+- Versioning and backups
+- A native Mac interface
+
+The central product statement is:
+
+> **Terminal Command Center is a private, Mac-native system-building platform. It is a personal operating environment for designing, storing, connecting, automating, and interacting with any system the user wants to create.**
+
+Or more simply:
+
+> **Do not build me one app. Build me the platform from which I can build any app I need.**
