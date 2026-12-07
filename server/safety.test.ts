@@ -384,7 +384,7 @@ test("the scanner refuses to size with an assumed bankroll", async () => {
   assert.match(pick.watch_trigger || "", /Live cash for the market bucket is unavailable/);
 });
 
-test("order gates reject weather, kelly, missing fair, floor, longshot, and an open position", async () => {
+test("order gates reject weather, kelly, missing fair, longshot and sub-dollar sizing, and an open position", async () => {
   const { privateKey } = generateKeyPairSync("rsa", { modulusLength: 2048 });
   const pem = privateKey.export({ type: "pkcs8", format: "pem" }).toString();
   const dir = mkdtempSync(path.join(tmpdir(), "gates-"));
@@ -438,7 +438,7 @@ test("order gates reject weather, kelly, missing fair, floor, longshot, and an o
   if (!missing.ok) assert.equal(missing.code, "no_server_fair");
   const floor = await attempt({ count: 1, price: 0.4, fair: 0.9 });
   assert.equal(floor.ok, false);
-  if (!floor.ok) assert.equal(floor.code, "under_floor");
+  if (!floor.ok) assert.equal(floor.code, "transport");
   const longshot = await attempt({ count: 40, price: 0.2, fair: 0.9 });
   assert.equal(longshot.ok, false);
   if (!longshot.ok) assert.equal(longshot.code, "longshot_cap");

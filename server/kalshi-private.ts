@@ -2,11 +2,12 @@ import { kalshiAuthHeaders, kalshiBase, KALSHI_PREFIX, loadPrivateKeyPem } from 
 
 export type ShardCash = { index: number; dollars: number | null; label: string };
 
-const FALLBACK_LABELS: Record<number, string> = {
-  0: "general",
-  1: "combos",
-  2: "crypto and commodities",
-  3: "sports",
+/** Kalshi exchange_index buckets. Orders and sizing use only the market's own index. */
+export const BUCKET_LABELS: Record<number, string> = {
+  0: "Default (FX, NFL, NHL, economics)",
+  1: "Combos",
+  2: "Crypto & Commodities",
+  3: "Tennis/Baseball/Basketball",
 };
 
 export function keysConfigured(env: Record<string, string | undefined>): boolean {
@@ -38,21 +39,27 @@ export async function signedKalshi(
   return { status: res.status, body: parsed };
 }
 
+/** Scope balance requests to the primary account and the exact market bucket. */
 export async function readShardCash(env: Record<string, string | undefined>): Promise<ShardCash[]> {
-  return Promise.all(Object.keys(FALLBACK_LABELS).map(async (key) => {
+  return Promise.all(Object.keys(BUCKET_LABELS).map(async (key) => {
     const index = Number(key);
-    const { status, body } = await signedKalshi(env, "GET", `/portfolio/balance?exchange_index=${index}&subaccount=0`);
-    if (status < 200 || status >= 300) return { index, dollars: null, label: shardLabel(index) };
-    const payload = (body ?? {}) as { balance?: number; balance_dollars?: string };
-    const dollars = payload.balance_dollars?.trim()
-      ? Number(payload.balance_dollars)
-      : typeof payload.balance === "number" ? payload.balance / 100 : NaN;
-    return { index, dollars: Number.isFinite(dollars) && dollars >= 0 ? dollars : null, label: shardLabel(index) };
+    const balance: ShardCash = { index, dollars: null, label: shardLabel(index) };
+    try {
+      const { status, body } = await signedKalshi(env, "GET", `/portfolio/balance?exchange_index=${index}&subaccount=0`);
+      if (status < 200 || status >= 300) return balance;
+      const payload = (body ?? {}) as { balance?: number; balance_dollars?: string };
+      const dollars = typeof payload.balance_dollars === "string" && payload.balance_dollars.trim()
+        ? Number(payload.balance_dollars)
+        : typeof payload.balance === "number" ? payload.balance / 100 : NaN;
+      return { ...balance, dollars: Number.isFinite(dollars) && dollars >= 0 ? dollars : null };
+    } catch {
+      return balance;
+    }
   }));
 }
 
 export function shardLabel(index: number): string {
-  return FALLBACK_LABELS[index] || `shard ${index}`;
+  return BUCKET_LABELS[index] || `shard ${index}`;
 }
 
 export type OpenPosition = { ticker: string; contracts: number };

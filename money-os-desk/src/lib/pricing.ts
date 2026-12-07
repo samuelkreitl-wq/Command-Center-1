@@ -35,22 +35,40 @@ export function clearsEdgeThreshold(cents: number, price: number): boolean {
   return cents >= MIN_EDGE_CENTS - 1e-9 && cents / 100 >= MIN_EDGE_PRICE_FRACTION * price - 1e-9;
 }
 
-/** Binary Kelly fraction f* = (p − P) / (1 − P). Zero when there is no edge. */
+/** Binary Kelly fraction f* = (q − p) / (1 − p). Zero when there is no edge. */
 export function kellyFraction(fair: number, price: number): number {
   if (!(price > 0) || price >= 1 || !(fair > price) || fair > 1) return 0;
   return (fair - price) / (1 - price);
 }
 
 /**
- * Whole contracts from quarter Kelly, capped by contracts actually on the ask.
- * Returns 0 when the fraction sizes below one contract.
+ * Dollar budget for one bucket: 0.25 × (q − p) / (1 − p) × that bucket's cash.
+ * Under 25¢ the budget is also capped at 5% of that same cash.
  */
-export function quarterKellyContracts(fair: number, price: number, bankroll: number, depth: number): number {
-  if (!(bankroll > 0) || !(price > 0) || !(depth > 0)) return 0;
-  const dollars = 0.25 * kellyFraction(fair, price) * bankroll;
-  const wanted = Math.floor(dollars / price + 1e-9);
-  const fillable = Math.floor(depth + 1e-9);
-  return Math.max(0, Math.min(wanted, fillable));
+export function quarterKellyBudget(fair: number, price: number, bankroll: number): number {
+  if (!(bankroll > 0) || !(price > 0) || price >= 1) return 0;
+  let budget = 0.25 * kellyFraction(fair, price) * bankroll;
+  if (price < 0.25) budget = Math.min(budget, 0.05 * bankroll);
+  return budget;
+}
+
+/**
+ * Whole contracts from quarter Kelly of one bucket's cash.
+ * The fee is inside the budget: premium + taker fee must fit, and the count is never rounded up.
+ * There is no minimum. A budget below one contract returns 0. Depth on the ask is a hard cap.
+ */
+export function quarterKellyContracts(fair: number, price: number, bankroll: number, depth: number, multiplier = 1): number {
+  if (!(bankroll > 0) || !(price > 0) || price >= 1 || !(depth > 0)) return 0;
+  const budget = quarterKellyBudget(fair, price, bankroll);
+  let lower = 0;
+  let upper = Math.floor(Math.min(depth, budget / price));
+  while (lower < upper) {
+    const count = Math.ceil((lower + upper) / 2);
+    const cost = count * price + takerFeeDollars(price, count, multiplier);
+    if (cost <= budget) lower = count;
+    else upper = count - 1;
+  }
+  return lower;
 }
 
 export function normalCdf(x: number): number {

@@ -1,4 +1,4 @@
-import { edgeCents, clearsEdgeThreshold, kellyFraction, takerFeeDollars } from "../money-os-desk/src/lib/pricing.js";
+import { edgeCents, clearsEdgeThreshold, quarterKellyContracts, takerFeeDollars } from "../money-os-desk/src/lib/pricing.js";
 import { formatEt } from "../money-os-desk/src/lib/window-name.js";
 import {
   CRYPTO_SERIES,
@@ -446,18 +446,9 @@ function finishCandidate(input: {
   const best = sides[0];
   const shard = input.market.exchange_index ?? null;
   const bankroll = shard == null ? undefined : input.bankrollByShard.get(shard);
-  const budget = bankroll == null || input.cannotPass ? 0 : bankroll * Math.min(
-    0.25 * kellyFraction(best.fair, best.price), best.price < 0.25 ? 0.05 : 1,
-  );
-  let lower = 0;
-  let upper = Math.min(Math.floor(best.depth), Math.floor(budget / best.price));
-  while (lower < upper) {
-    const count = Math.ceil((lower + upper) / 2);
-    const cost = count * best.price + takerFeeDollars(best.price, count, multiplier);
-    if (cost <= budget) lower = count;
-    else upper = count - 1;
-  }
-  const contracts = lower;
+  const contracts = bankroll == null || input.cannotPass
+    ? 0
+    : quarterKellyContracts(best.fair, best.price, bankroll, best.depth, multiplier);
   const evalCount = contracts > 0 ? contracts : 1;
   const cents = edgeCents(best.fair, best.price, evalCount, multiplier);
   const fee = takerFeeDollars(best.price, evalCount, multiplier);
