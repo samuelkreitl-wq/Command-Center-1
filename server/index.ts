@@ -9,7 +9,6 @@ import { createReadStream, existsSync, statSync } from "node:fs";
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
-import { Readable } from "node:stream";
 import { findArbs } from "./arb.js";
 import { handleChat } from "./chat.js";
 import { fetchMarket, fetchOrderbook } from "./kalshi-public.js";
@@ -286,9 +285,9 @@ async function proxyPublic(req: IncomingMessage, res: ServerResponse, prefix: st
   headers.set("Accept", "application/json");
   headers.set("User-Agent", "money-os-desk/1.0");
   const response = await fetch(upstream, { headers, signal: AbortSignal.timeout(15000) });
+  const body = Buffer.from(await response.arrayBuffer());
   res.writeHead(response.status, { "Content-Type": response.headers.get("content-type") || "application/json" });
-  if (response.body) Readable.fromWeb(response.body as import("stream/web").ReadableStream).pipe(res);
-  else res.end();
+  res.end(body);
 }
 
 function serveStatic(req: IncomingMessage, res: ServerResponse): void {

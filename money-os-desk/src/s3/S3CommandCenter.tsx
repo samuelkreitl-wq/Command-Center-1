@@ -230,7 +230,7 @@ export function S3CommandCenter({ onOpenExisting, moneyBot }: S3CommandCenterPro
   }, [refresh, refreshHourlyForecast]);
 
   useEffect(() => {
-    if (clerkLoaded) void refreshDeveloperAccess();
+    void refreshDeveloperAccess();
   }, [clerkLoaded, isSignedIn, refreshDeveloperAccess]);
 
   const runScan = useCallback(async () => {

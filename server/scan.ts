@@ -648,7 +648,7 @@ async function secondLook(candidates: Candidate[], get: Get, errors: string[]): 
   await mapPool(ranked, 4, async (candidate) => {
     const ticker = candidate.record.market.ticker;
     if (!ticker) return;
-    if ((candidate.record.watch_trigger || "").includes("not bumped")) return;
+    if (candidate.record.model === "crypto forecast") return;
     try {
       const book = await fetchOrderbook(ticker, get);
       if (!book) return;
@@ -665,7 +665,7 @@ async function secondLook(candidates: Candidate[], get: Get, errors: string[]): 
       const spreadOk = candidate.record.spread != null && candidate.record.spread <= 0.03;
       const proxyOnly = (candidate.record.proxy_label || "").includes("Not the settlement");
       const stake = candidate.record.stake_suggestion;
-      const sizable = stake.contracts > 0 || stake.method.startsWith("quarter Kelly fraction only");
+      const sizable = stake.contracts > 0;
       if (!proxyOnly && sizable && depth >= 1 && edgeOk && notStale && spreadOk && [...failed].every((item) => item === "liquidity")) {
         candidate.record.verdict = "PASS";
         candidate.record.shown_to_samuel = true;

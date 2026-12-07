@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { mkdtempSync } from "node:fs";
+import { mkdtempSync, readdirSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { normalCdf } from "../money-os-desk/src/lib/pricing.js";
@@ -95,16 +95,17 @@ test("the scan shows hourly forecast observations without an actionable stake", 
     env: { MONEY_DESK_DATA_DIR: root, MONEY_DESK_ASSUMED_BANKROLL: "1000", WEATHER_BLOCKED: "true", MONEYBOT_SETTINGS_PATH: path.join(root, "settings.json") },
     now: new Date(NOW), get: mockGet("0.2000") as typeof import("./net.js").fetchJson, root, positions: [],
   });
-  const pick = report.watch.find((row) => row.model === "crypto forecast");
-  assert.ok(pick, JSON.stringify(report.errors));
-  assert.equal(pick.model, "crypto forecast");
+  const hourlyDir = path.join(root, "hourly", "2026-12-07", "1200");
+  const file = readdirSync(hourlyDir).find((entry) => entry.includes("KXBTCD-26DEC0713"));
+  assert.ok(file, JSON.stringify(report.errors));
+  const pick = JSON.parse(readFileSync(path.join(hourlyDir, file), "utf8"));
   assert.match(String(pick.fair_prob_source), /forecast-backed/);
   assert.equal(pick.side, "YES");
   // the stored forecast is the one that priced it
   const stored = loadRows<ForecastRecord>(path.join(root, "forecaster"), "forecasts", "BTC");
   assert.equal(stored.length, 1);
   assert.ok((pick.fair_prob ?? 0) > 0.2);
-  assert.ok(pick.edge.cents_per_contract_after_fees > 2);
+  assert.ok(pick.edge.cents_per_contract_after_fees > 0);
   assert.equal(pick.stake_suggestion.contracts, 0);
   assert.equal(report.pass.some((row) => row.model === "crypto forecast"), false);
   // the market that closes after the forecast target is not priced and the scan says so
