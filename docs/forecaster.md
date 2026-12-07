@@ -31,3 +31,26 @@ Any other method gets 405.
 ## Run it once by hand
 
 `npm run forecast` fetches live Kraken data, writes the forecasts and prints them.
+
+## Kalshi scan wiring
+
+Hourly crypto markets (`KXBTCD`, `KXETHD`, `KXSOLD`) are priced from the forecast in the same edge check the scan, the Money Bot suggestions and the order gate (`serverFairFor` and `serverEdgeFor`) all use (`server/crypto-fair.ts`). There is no flat fallback for these markets. 15-minute crypto markets keep the flat lognormal model. HYPE has no Kalshi series, so it is forecast but not traded.
+
+- The scan makes sure this ET hour's forecast exists (idempotent), then prices only markets that close at the forecast's :00 ET target. A market that closes later is not priced and the scan reports how many.
+- Fair value: P(close above strike) = Φ((ln(spot/strike) + forecast expected return × share of horizon left) / (forecast 1-sigma half-width × √share of horizon left)). Spot is the live Kraken price, so the part of the hour already traded is observed, not forecast.
+- Variants: Kraken and Coinbase spot × sigma at 0.8, 1.0 and 1.25. The YES fair value is the worst case. The NO fair value is one minus the highest variant. Every variant must clear the edge bar for a PASS.
+- Fees are in the edge (`ceil(0.07 × C × P × (1−P))`). Quarter-Kelly sizing, the 5% cap under 25¢, the weather block and the duplicate-position block are unchanged.
+- No minimum stake: the floor list now includes $0 and the default is $0. A pick that sizes to 0 contracts is WATCH, never PASS.
+
+## Calibration (live Kraken backtest, 2026-12-07)
+
+The model was replayed over the last 660 completed hourly candles per asset, using each hour's open as the start price.
+
+| Asset | Close inside the stated ~1-sigma range | Direction hit when UP/DOWN was called |
+| --- | --- | --- |
+| BTC | 81.7% | 41.9% (136 calls) |
+| ETH | 82.7% | 46.9% (113 calls) |
+| SOL | 82.0% | 43.8% (146 calls) |
+| HYPE | 81.1% | 42.6% (148 calls) |
+
+Two consequences. The stated "~1-sigma" band covers about 82% of closes, so it is about 1.3 sigma wide; the 0.8 sigma variant is the calibrated one and is why it must clear the edge bar. And the directional drift shows no skill in this window (under 50% on called directions), so an edge that exists only because of the forecast's drift should be treated as unproven.
