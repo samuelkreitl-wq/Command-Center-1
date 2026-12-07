@@ -78,7 +78,7 @@ type ConsolidatedSource = {
   name: string;
   repository: string;
   url: string;
-  status: "Integrated" | "Source only" | "Superseded";
+  status: "Canonical app" | "Stale feed" | "Source only" | "Superseded";
   surface: string;
   detail: string;
 };
@@ -88,33 +88,33 @@ const consolidatedSources: ConsolidatedSource[] = [
     name: "Command-Center-1",
     repository: "samuelkreitl-wq/Command-Center-1",
     url: "https://github.com/samuelkreitl-wq/Command-Center-1",
-    status: "Source only",
-    surface: "BTC forecasting and public market research",
-    detail: "The repository also contains a live order-placement server. That path is not copied, connected, or activated in this workspace.",
+    status: "Canonical app",
+    surface: "Existing unified Command Center",
+    detail: "This is the current destination. Its systems builder, BTC research, public market comparison, paper-only Kraken terminal, music workspace, and Witness module remain here. No live Kalshi execution is connected.",
   },
   {
     name: "Hourly Crypto Forecaster",
     repository: "samuelkreitl-wq/crypto-hourly-forecaster",
     url: "https://github.com/samuelkreitl-wq/crypto-hourly-forecaster",
-    status: "Integrated",
-    surface: "Bitcoin forecasting · read-only feed",
-    detail: "Hourly BTC, ETH, SOL, and HYPE forecasts are shown with the upstream model version, timestamps, and scoring metrics.",
+    status: "Stale feed",
+    surface: "Stored forecast snapshots · live refresh failing",
+    detail: "The read-only dashboard feed is configured, but its latest successful fetch was Nov 23, 2026; the Dec 7 refresh returned HTTP 404 and all four stored forecasts are stale. The repository API returned 403 through both connected GitHub accounts, so upstream source code could not be inspected or imported.",
   },
   {
     name: "Kalshi BTC 15-minute bot",
     repository: "samuelkreitl-wq/kalshi_btc15m_bot",
     url: "https://github.com/samuelkreitl-wq/kalshi_btc15m_bot",
     status: "Source only",
-    surface: "Not connected",
-    detail: "Its decision package expects one-minute BRTI data and an active strike. Those inputs are not available here, so no bot decision or order is produced.",
+    surface: "Deterministic decision package · inputs unavailable",
+    detail: "The accessible repository contains decision logic, documentation, and unit tests, but no executable bot or order API. It requires one-minute CF BRTI closes and an active KXBTC15M strike; this app has no BRTI feed and its public Kalshi list is KXBTCD, so no decision or order is produced.",
   },
   {
     name: "AlfonzoCore",
     repository: "samuelkreitl-wq/AlfonzoCore",
     url: "https://github.com/samuelkreitl-wq/AlfonzoCore",
     status: "Superseded",
-    surface: "Systems builder and workspace",
-    detail: "The standalone shell uses in-memory demo logs and status. The existing Command Center remains the shared workspace; those demo states are not imported.",
+    surface: "Demo shell · no verified feature import",
+    detail: "Its command router uses keyword matches; cards, goals, and memory are seeded data; health and mentor insights are synthetic. Its action buttons only change temporary UI state. No unique durable functionality or records were imported.",
   },
 ];
 
@@ -417,24 +417,30 @@ const modules = [
   { id: "command-center", name: "Command Center", description: "Workspace overview and navigation.", state: "Available", icon: LayoutDashboard, color: "purple" },
   { id: "projects", name: "Projects", description: "Registered project records.", state: "Available", icon: FolderKanban, color: "blue" },
   { id: "systems", name: "System Builder", description: "Create portable systems, entities, and records.", state: "Available", icon: Boxes, color: "purple" },
-  { id: "trading", name: "Perp Terminal", description: "Live quotes with paper-only execution.", state: "Available", icon: CandlestickChart, color: "orange" },
+  { id: "trading", name: "Kraken paper terminal", description: "Verified Kraken Futures snapshots with paper-only execution.", state: "Available", icon: CandlestickChart, color: "orange" },
   { id: "bitcoin", name: "Bitcoin Forecasting", description: "Independent price research and forecast scoring.", state: "Available", icon: BrainCircuit, color: "green" },
   { id: "music", name: "Music Workspace", description: "Finish the Song workspace.", state: "Available", icon: Music2, color: "pink" },
   { id: "witness", name: "Witness", description: "Local learning module.", state: "Available", icon: Eye, color: "cyan" },
 ];
 
-const layerInfo: Array<{ name: string; role: string; description: string; health: number; count: string; color: string }> = [];
-
 const navItems: Array<{ id: View; label: string; icon: typeof LayoutDashboard }> = [
-  { id: "trading", label: "Perp terminal", icon: CandlestickChart },
-  { id: "bitcoin", label: "Bitcoin research", icon: BrainCircuit },
-  { id: "systems", label: "System builder", icon: Boxes },
   { id: "overview", label: "Overview", icon: LayoutDashboard },
   { id: "projects", label: "Projects", icon: FolderKanban },
+  { id: "activity", label: "Activity ledger", icon: Activity },
+  { id: "systems", label: "System builder", icon: Boxes },
+  { id: "music", label: "Finish the Song", icon: Music2 },
+  { id: "witness", label: "Witness studio", icon: Eye },
+  { id: "bitcoin", label: "Bitcoin research", icon: BrainCircuit },
+  { id: "trading", label: "Kraken paper terminal", icon: CandlestickChart },
   { id: "capabilities", label: "Capabilities", icon: Zap },
   { id: "resources", label: "Resources", icon: Database },
-  { id: "activity", label: "Activity ledger", icon: Activity },
-  { id: "witness", label: "Witness", icon: Eye },
+];
+
+const navGroups: Array<{ label: string; items: typeof navItems }> = [
+  { label: "Workspace", items: navItems.slice(0, 3) },
+  { label: "Build", items: navItems.slice(3, 6) },
+  { label: "Research & markets", items: navItems.slice(6, 8) },
+  { label: "Registry", items: navItems.slice(8) },
 ];
 
 const utilityItems: Array<{ id: View; label: string; icon: typeof LayoutDashboard }> = [
@@ -467,7 +473,7 @@ function downloadJson(filename: string, data: unknown) {
 }
 
 function App() {
-  const [view, setView] = useState<View>("trading");
+  const [view, setView] = useState<View>("overview");
   const [projects, setProjects] = useState<Project[]>(() =>
     loadLocal<Project[]>("cc-projects", []).filter((project) => ![
       "witness", "command-center", "brilliant-super-link", "alfonzo-core-1", "alfonzo-core",
@@ -540,6 +546,7 @@ function App() {
       if (event.key === "Escape") {
         setShowCommandPalette(false);
         setShowAddProject(false);
+        setSidebarOpen(false);
       }
     };
     window.addEventListener("keydown", handler);
@@ -672,73 +679,63 @@ function App() {
 
   return (
     <div className="command-center">
-      <aside className={`sidebar ${sidebarOpen ? "sidebar-open" : ""}`}>
+      <a className="skip-link" href="#main-content">Skip to content</a>
+      <aside className={`sidebar ${sidebarOpen ? "sidebar-open" : ""}`} aria-label="Workspace navigation">
         <div className="brand">
           <div className="brand-mark"><Command size={18} strokeWidth={2.4} /></div>
           <div><strong>COMMAND</strong><span>CENTER</span></div>
-          <button className="mobile-close" onClick={() => setSidebarOpen(false)} aria-label="Close navigation"><X size={18} /></button>
+          <button className="mobile-close" onClick={() => setSidebarOpen(false)} aria-label="Close navigation" data-testid="button-close-navigation"><X size={18} /></button>
         </div>
 
         <div className="local-mode">
-          <span className="pulse-dot" />
-          <div><strong>LOCAL MODE</strong><span>No network required</span></div>
-          <CloudOff size={14} />
+          <span className="local-mode-mark"><HardDrive size={14} /></span>
+          <div><strong>LOCAL-FIRST</strong><span>Core workspace works offline</span></div>
+          <CloudOff size={14} aria-hidden="true" />
         </div>
 
-        <nav className="nav">
-          <div className="nav-label">Workspace</div>
-          {navItems.map(({ id, label, icon: Icon }) => (
-            <button key={id} className={`nav-item ${view === id ? "active" : ""}`} onClick={() => navigate(id)}>
-              <Icon size={17} /><span>{label}</span>{id === "projects" && <em>{projects.length}</em>}
-            </button>
-          ))}
-          <div className="nav-label nav-label-lower">System</div>
+        <nav className="nav" aria-label="Command Center sections">
+          {navGroups.map((group) => <section className="nav-group" key={group.label} aria-label={group.label}>
+            <div className="nav-label">{group.label}</div>
+            {group.items.map(({ id, label, icon: Icon }) => (
+              <button key={id} type="button" className={`nav-item ${view === id ? "active" : ""}`} onClick={() => navigate(id)} aria-current={view === id ? "page" : undefined} data-testid={`nav-${id}`}>
+                <Icon size={17} aria-hidden="true" /><span>{label}</span>{id === "projects" && <em data-testid="count-projects">{projects.length}</em>}
+              </button>
+            ))}
+          </section>)}
+          <section className="nav-group" aria-label="System">
+          <div className="nav-label">System</div>
           {utilityItems.map(({ id, label, icon: Icon }) => (
-            <button key={id} className={`nav-item ${view === id ? "active" : ""}`} onClick={() => navigate(id)}>
-              <Icon size={17} /><span>{label}</span>
+            <button key={id} type="button" className={`nav-item ${view === id ? "active" : ""}`} onClick={() => navigate(id)} aria-current={view === id ? "page" : undefined} data-testid={`nav-${id}`}>
+              <Icon size={17} aria-hidden="true" /><span>{label}</span>
             </button>
           ))}
+          </section>
         </nav>
 
-        <div className="architecture">
-          <div className="nav-label">Architecture</div>
-          {layerInfo.map((layer) => (
-            <button key={layer.name} className="layer-mini" onClick={() => navigate(layer.name === "Sofia" ? "activity" : "capabilities")}>
-              <span className={`layer-dot ${layer.color}`} />
-              <div><strong>{layer.name}</strong><span>{layer.role}</span></div>
-              <span className="layer-count">{layer.count}</span>
-            </button>
-          ))}
-          <div className="nav-label nav-label-lower">Fonzie / Creative Intelligence</div>
-          <button className={`nav-item ${view === "music" ? "active" : ""}`} onClick={() => navigate("music")} data-testid="nav-music">
-            <Music2 size={17} /><span>Music</span>
-          </button>
-        </div>
-
         <div className="sidebar-footer">
-          <div className="workspace-id"><span className="workspace-avatar">S3</span><div><strong>Creator workspace</strong><span>Standalone instance</span></div><ChevronRight size={14} /></div>
+          <div className="workspace-id"><span className="workspace-avatar">S3</span><div><strong>Creator workspace</strong><span>Standalone instance</span></div></div>
         </div>
       </aside>
 
-      {sidebarOpen && <button className="sidebar-scrim" onClick={() => setSidebarOpen(false)} aria-label="Close navigation" />}
+      {sidebarOpen && <button className="sidebar-scrim" onClick={() => setSidebarOpen(false)} aria-label="Close navigation" data-testid="button-navigation-scrim" />}
 
-      <main className="main">
+      <main className="main" id="main-content" tabIndex={-1}>
         <header className="topbar">
-          <button className="mobile-menu" onClick={() => setSidebarOpen(true)} aria-label="Open navigation"><Menu size={20} /></button>
-          <div className="breadcrumbs"><span>Command Center</span><ChevronRight size={14} /><strong>{view === "music" ? "Music workspace" : navItems.concat(utilityItems).find((item) => item.id === view)?.label ?? "Overview"}</strong></div>
+          <button className="mobile-menu" onClick={() => setSidebarOpen(true)} aria-label="Open navigation" aria-expanded={sidebarOpen} data-testid="button-open-navigation"><Menu size={20} /></button>
+          <div className="breadcrumbs"><span>Command Center</span><ChevronRight size={14} aria-hidden="true" /><strong data-testid="text-current-section">{navItems.concat(utilityItems).find((item) => item.id === view)?.label ?? "Administration"}</strong></div>
           <div className="topbar-actions">
-            <button className="top-search" onClick={() => setShowCommandPalette(true)}><Search size={16} /><span>Search workspace</span><kbd>⌘ K</kbd></button>
-            <button className="icon-button" onClick={() => { setNotice("Everything is already local and up to date"); window.setTimeout(() => setNotice(""), 2800); }} aria-label="Refresh local workspace"><RefreshCw size={17} /></button>
-            <div className="avatar">S3</div>
+            <button type="button" className="top-search" onClick={() => setShowCommandPalette(true)} aria-label="Open workspace search and commands" data-testid="button-open-command-palette"><Search size={16} /><span>Search workspace</span><kbd>⌘ K</kbd></button>
+            <button type="button" className="icon-button" onClick={() => { setNotice("Workspace records are stored locally. Use Administration to export a portable copy."); window.setTimeout(() => setNotice(""), 3600); }} aria-label="Show local workspace information" data-testid="button-workspace-info"><HardDrive size={17} /></button>
+            <div className="avatar" aria-label="Creator workspace">S3</div>
           </div>
         </header>
 
-        <div className="content">{renderView()}</div>
+        <div className="content" data-testid={`view-${view}`}>{renderView()}</div>
       </main>
 
       {showAddProject && <AddProjectDialog onClose={() => setShowAddProject(false)} onAdd={addProject} />}
       {showCommandPalette && <CommandPalette search={search} onSearch={setSearch} onClose={() => setShowCommandPalette(false)} onNavigate={navigate} onCreateSystem={openSystemBuilderCreate} />}
-      {notice && <div className="toast"><Check size={16} />{notice}</div>}
+      {notice && <div className="toast" role="status" aria-live="polite" data-testid="status-workspace-notice"><Check size={16} />{notice}</div>}
     </div>
   );
 }
@@ -1067,15 +1064,76 @@ function PageHeader({ eyebrow, title, description, action }: { eyebrow: string; 
 }
 
 function OverviewView({ projects, activity, onNavigate }: { projects: Project[]; activity: ActivityEntry[]; onNavigate: (view: View) => void }) {
+  const destinations: Array<{ id: View; label: string; detail: string; icon: typeof Boxes; category: string }> = [
+    { id: "systems", label: "System builder", detail: "Portable entities, fields, and records", icon: Boxes, category: "Build" },
+    { id: "bitcoin", label: "Bitcoin research", detail: "Forecasts, source observations, and scoring", icon: BrainCircuit, category: "Research" },
+    { id: "trading", label: "Kraken paper terminal", detail: "Paper-only controls; no live execution", icon: CandlestickChart, category: "Markets" },
+    { id: "music", label: "Finish the Song", detail: "Creative workspace", icon: Music2, category: "Create" },
+    { id: "witness", label: "Witness", detail: "Browser-local teaching studio", icon: Eye, category: "Learn" },
+  ];
   return (
-    <>
-      <PageHeader eyebrow="Command Center" title="Workspace overview" description="A unified workspace for verified source records, portable system definitions, creative tools, and paper-only market execution." action={<button className="button button-primary" onClick={() => onNavigate("projects")}><FolderKanban size={16} />Open projects</button>} />
-      <div className="signal-banner"><div className="signal-icon"><Database size={18} /></div><div><strong>Data status</strong><span>{projects.length ? `${projects.length} registered project records. No capability, resource, or provider status is inferred.` : "No project records are registered yet. Add only sources you have verified."}</span></div><button onClick={() => onNavigate("capabilities")}>View capabilities <ArrowUpRight size={15} /></button></div>
-      <div className="overview-lower">
-        <div className="panel projects-panel"><div className="panel-heading"><div><h2>Project registry</h2><p>Registered source records</p></div><button className="text-button" onClick={() => onNavigate("projects")}>View all <ArrowUpRight size={14} /></button></div><div className="project-list">{projects.length ? projects.slice(0, 5).map((project) => <ProjectRow key={project.id} project={project} />) : <EmptyState title="No registered projects" detail="Add a verified source record to begin." />}</div></div>
-        <div className="panel activity-panel"><div className="panel-heading"><div><h2>Recent activity</h2><p>Actions recorded in this browser</p></div><button className="text-button" onClick={() => onNavigate("activity")}>Open ledger <ArrowUpRight size={14} /></button></div><div className="activity-list">{activity.length ? activity.slice(0, 4).map((entry) => <ActivityRow key={entry.id} entry={entry} compact />) : <EmptyState title="No activity recorded" detail="Actions will appear here when they are recorded." />}</div></div>
+    <section className="overview-page" aria-labelledby="overview-title">
+      <div className="overview-hero">
+        <div className="overview-hero-copy">
+          <div className="eyebrow">Creator workspace / Home</div>
+          <h1 id="overview-title">One workspace.<br /><em>Clear boundaries.</em></h1>
+          <p>Source records, portable systems, BTC research, paper markets, and creative work—kept together without pretending they share the same data or permissions.</p>
+          <div className="overview-hero-actions">
+            <button type="button" className="button button-primary" onClick={() => onNavigate("projects")} data-testid="button-open-project-registry"><FolderKanban size={16} />Review source registry</button>
+            <button type="button" className="button button-quiet" onClick={() => onNavigate("settings")} data-testid="button-open-administration"><Settings2 size={15} />Workspace data</button>
+          </div>
+        </div>
+        <div className="overview-hero-side" aria-label="Workspace principles">
+          <span className="overview-index">01 / OPERATING MODE</span>
+          <div className="overview-mode-mark"><HardDrive size={20} /><span>Local-first</span></div>
+          <p>Core records remain usable in this browser. External services are optional and shown only where configured or verified.</p>
+          <div className="overview-side-rule" />
+          <span className="overview-index">02 / EXECUTION BOUNDARY</span>
+          <strong>Research is not an order.<br />Paper is not live.</strong>
+        </div>
       </div>
-    </>
+      <div className="overview-section-head">
+        <div><div className="eyebrow">Go to work</div><h2>Workspace surfaces</h2></div>
+        <span>Choose a module</span>
+      </div>
+      <div className="destination-grid" aria-label="Workspace modules">
+        {destinations.map(({ id, label, detail, icon: Icon, category }) => (
+          <button type="button" className={`destination-card destination-${id}`} key={id} onClick={() => onNavigate(id)} data-testid={`card-destination-${id}`}>
+            <span className="destination-category">{category}</span>
+            <span className="destination-icon"><Icon size={18} aria-hidden="true" /></span>
+            <strong>{label}</strong>
+            <span className="destination-detail">{detail}</span>
+            <ArrowUpRight size={15} className="destination-arrow" aria-hidden="true" />
+          </button>
+        ))}
+      </div>
+      <section className="overview-source-section" aria-labelledby="source-register-heading">
+        <div className="overview-section-head">
+          <div><div className="eyebrow">Known source records</div><h2 id="source-register-heading">Consolidation map</h2></div>
+          <button type="button" className="text-button" onClick={() => onNavigate("projects")} data-testid="button-view-source-register">Open registry <ArrowUpRight size={14} /></button>
+        </div>
+        <div className="overview-source-grid">
+          {consolidatedSources.map((source) => (
+            <article className="overview-source-card" key={source.repository} data-testid={`source-record-${source.name.toLowerCase().replaceAll(" ", "-")}`}>
+              <div className="overview-source-top"><strong>{source.name}</strong><span className={`consolidated-status ${source.status.toLowerCase().replaceAll(" ", "-")}`}>{source.status}</span></div>
+              <span className="overview-source-surface">{source.surface}</span>
+              <p>{source.detail}</p>
+            </article>
+          ))}
+        </div>
+      </section>
+      <div className="overview-lower">
+        <section className="panel projects-panel" aria-labelledby="overview-projects-heading">
+          <div className="panel-heading"><div><h2 id="overview-projects-heading">Project registry</h2><p>{projects.length} locally stored source records</p></div><button type="button" className="text-button" onClick={() => onNavigate("projects")} data-testid="button-overview-projects">View all <ArrowUpRight size={14} /></button></div>
+          <div className="project-list">{projects.length ? projects.slice(0, 5).map((project) => <ProjectRow key={project.id} project={project} />) : <EmptyState title="No registered projects" detail="Add a source record after verifying its origin." />}</div>
+        </section>
+        <section className="panel activity-panel" aria-labelledby="overview-activity-heading">
+          <div className="panel-heading"><div><h2 id="overview-activity-heading">Recent activity</h2><p>Actions recorded in this browser</p></div><button type="button" className="text-button" onClick={() => onNavigate("activity")} data-testid="button-overview-activity">Open ledger <ArrowUpRight size={14} /></button></div>
+          <div className="activity-list">{activity.length ? activity.slice(0, 4).map((entry) => <ActivityRow key={entry.id} entry={entry} compact />) : <EmptyState title="No activity recorded" detail="Actions recorded in this browser appear here." />}</div>
+        </section>
+      </div>
+      <div className="overview-footnote"><LockKeyhole size={14} /><span>External connections and live execution are not implied by a module being listed here.</span></div>
+    </section>
   );
 }
 
@@ -1099,28 +1157,24 @@ function Metric({ label, value, detail, icon: Icon, color }: { label: string; va
   return <div className="metric-card"><div className={`metric-icon ${color}`}><Icon size={18} /></div><div className="metric-copy"><span>{label}</span><strong>{value}</strong><small>{detail}</small></div><div className="metric-sparkline"><i /><i /><i /><i /><i /><i /><i /></div></div>;
 }
 
-function LayerCard({ name, role, description, health, count, color }: (typeof layerInfo)[number]) {
-  return <div className={`layer-card ${color}`}><div className="layer-card-top"><span className="layer-index">{count}</span><span className="layer-status"><CircleDot size={11} />{health}% healthy</span></div><div className="layer-card-title"><span className={`layer-dot ${color}`} /><h3>{name}</h3></div><strong>{role}</strong><p>{description}</p><div className="health-bar"><span style={{ width: `${health}%` }} /></div></div>;
-}
-
 function ProjectsView({ projects, search, onSearch, onAdd }: { projects: Project[]; search: string; onSearch: (value: string) => void; onAdd: () => void }) {
   return <>
-    <PageHeader eyebrow="Workspace / Registry" title="Projects" description="One Command Center for the selected source projects. Connected data and unconnected code are labeled separately." action={<button className="button button-primary" onClick={onAdd}><Plus size={16} />Add local project</button>} />
+    <PageHeader eyebrow="Workspace / Registry" title="Projects" description="One Command Center for the selected source projects. Connected data and unconnected code are labeled separately." action={<button className="button button-primary" onClick={onAdd} data-testid="button-add-local-project"><Plus size={16} />Add local project</button>} />
     <section className="consolidated-sources panel" aria-labelledby="consolidated-sources-title">
       <div className="panel-heading">
         <div><h2 id="consolidated-sources-title">Consolidation map</h2><p>Selected repositories and how they relate to this workspace. Original repositories remain intact.</p></div>
         <Github size={18} className="panel-icon" />
       </div>
       <div className="consolidated-source-grid">
-        {consolidatedSources.map((source) => <article className="consolidated-source" key={source.repository}>
-          <div className="consolidated-source-heading"><strong>{source.name}</strong><span className={`consolidated-status ${source.status.toLowerCase().replaceAll(" ", "-")}`}>{source.status}</span></div>
+        {consolidatedSources.map((source) => <article className="consolidated-source" key={source.repository} data-testid={`source-record-${source.name.toLowerCase().replaceAll(" ", "-")}`}>
+          <div className="consolidated-source-heading"><strong>{source.name}</strong><span className={`consolidated-status ${source.status.toLowerCase().replaceAll(" ", "-")}`} data-testid={`status-source-${source.name.toLowerCase().replaceAll(" ", "-")}`}>{source.status}</span></div>
           <p className="consolidated-source-surface">{source.surface}</p>
           <p>{source.detail}</p>
           <a href={source.url} target="_blank" rel="noreferrer">{source.repository}<ArrowUpRight size={13} /></a>
         </article>)}
       </div>
     </section>
-    <div className="toolbar"><div className="field-search"><Search size={16} /><input value={search} onChange={(event) => onSearch(event.target.value)} placeholder="Filter projects, capabilities, sources..." /></div><span className="result-count">{projects.length} local records</span></div>
+    <div className="toolbar"><label className="field-search"><Search size={16} aria-hidden="true" /><input aria-label="Filter project registry" data-testid="input-project-search" value={search} onChange={(event) => onSearch(event.target.value)} placeholder="Filter projects, capabilities, sources..." /></label><span className="result-count" data-testid="count-filtered-projects">{projects.length} local records</span></div>
     <div className="projects-table panel"><div className="table-head"><span>Source system</span><span>Type</span><span>Status</span><span>Capabilities</span><span>Last mapped</span></div>{projects.map((project) => <ProjectTableRow key={project.id} project={project} />)}{projects.length === 0 && <EmptyState title="No matching local projects" detail="The selected repositories are listed above. Add a local project only when you have a verified source." />}</div>
   </>;
 }
@@ -1154,8 +1208,8 @@ function IntegrationsView() {
 }
 
 function ModulesView({ onNavigate }: { onNavigate: (view: View) => void }) {
-  const routeByModule: Record<string, View> = { "command-center": "overview", projects: "projects", systems: "systems", trading: "trading", music: "music", witness: "witness" };
-  return <><PageHeader eyebrow="System / Native surface" title="Native modules" description="One operating environment, composed of focused modules. Add future capabilities without turning the center into a monolith." /><div className="module-grid">{modules.map(({ id, name, description, state, icon: Icon, color }) => <button key={id} className="module-card" onClick={() => routeByModule[id] && onNavigate(routeByModule[id])}><div className={`module-icon ${color}`}><Icon size={19} /></div><div className="module-copy"><h3>{name}</h3><p>{description}</p></div><div className={`module-state ${state.toLowerCase().replace(" ", "-")}`}><span />{state}</div><ArrowUpRight size={15} className="module-arrow" /></button>)}</div></>;
+  const routeByModule: Record<string, View> = { "command-center": "overview", projects: "projects", systems: "systems", trading: "trading", bitcoin: "bitcoin", music: "music", witness: "witness" };
+  return <><PageHeader eyebrow="System / Native surface" title="Native modules" description="One operating environment, composed of focused modules. Add future capabilities without turning the center into a monolith." /><div className="module-grid">{modules.map(({ id, name, description, state, icon: Icon, color }) => <button type="button" key={id} className="module-card" onClick={() => onNavigate(routeByModule[id])} data-testid={`module-${id}`}><div className={`module-icon ${color}`}><Icon size={19} /></div><div className="module-copy"><h3>{name}</h3><p>{description}</p></div><div className={`module-state ${state.toLowerCase().replace(" ", "-")}`}><span />{state}</div><ArrowUpRight size={15} className="module-arrow" /></button>)}</div></>;
 }
 
 function SettingsView({ onExport }: { onExport: () => void }) {
@@ -1200,7 +1254,7 @@ function CommandPalette({ search, onSearch, onClose, onNavigate, onCreateSystem 
     }
   };
 
-  return <div className="dialog-backdrop palette-backdrop" onMouseDown={onClose}><div className="command-palette" onMouseDown={(event) => event.stopPropagation()}><div className="palette-search"><Search size={18} /><input autoFocus value={search} onChange={(event) => onSearch(event.target.value)} onKeyDown={handleKeyDown} placeholder="Jump to a workspace surface or create a system..." /><kbd>ESC</kbd></div><div className="palette-options">{filteredOptions.map(({ id, label, icon: Icon, run }, index) => <button key={id} className={index === selectedIndex ? "selected" : ""} onMouseEnter={() => setSelectedIndex(index)} onClick={run}><Icon size={17} /><span>{label}</span><ArrowUpRight size={14} /></button>)}{filteredOptions.length === 0 && <div className="palette-empty">No matching commands</div>}</div><div className="palette-footer"><span><kbd>↑↓</kbd> Navigate</span><span><kbd>↵</kbd> Run</span><span><kbd>ESC</kbd> Close</span></div></div></div>;
+  return <div className="dialog-backdrop palette-backdrop" onMouseDown={onClose}><div className="command-palette" role="dialog" aria-modal="true" aria-label="Workspace search and commands" onMouseDown={(event) => event.stopPropagation()}><div className="palette-search"><Search size={18} aria-hidden="true" /><input autoFocus aria-label="Search workspace commands" data-testid="input-command-palette" value={search} onChange={(event) => onSearch(event.target.value)} onKeyDown={handleKeyDown} placeholder="Jump to a workspace surface or create a system..." /><kbd>ESC</kbd></div><div className="palette-options" role="listbox" aria-label="Available commands">{filteredOptions.map(({ id, label, icon: Icon, run }, index) => <button type="button" role="option" aria-selected={index === selectedIndex} key={id} className={index === selectedIndex ? "selected" : ""} onMouseEnter={() => setSelectedIndex(index)} onClick={run} data-testid={`command-${id}`}><Icon size={17} aria-hidden="true" /><span>{label}</span><ArrowUpRight size={14} aria-hidden="true" /></button>)}{filteredOptions.length === 0 && <div className="palette-empty" role="status" data-testid="text-no-matching-commands">No matching commands</div>}</div><div className="palette-footer"><span><kbd>↑↓</kbd> Navigate</span><span><kbd>↵</kbd> Run</span><span><kbd>ESC</kbd> Close</span></div></div></div>;
 }
 
 export default App;
